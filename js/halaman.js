@@ -98,43 +98,78 @@ function masukDengan(aksi, payload, tombol) {
   var g = $('[data-galat]'); if (g) g.hidden = true;
   if (tombol) tombol.classList.add('memuat');
   var sesudah = aksi === 'auth.ortu' ? [['auth.boot', {}], ['ortu.data', {}]] : [['auth.boot', {}], ['kelas.data', {}], ['ortu.data', {}]];
-  return T(aksi, payload, { lengkap: true, sesudah: sesudah }).then(selesaiMasuk, function (e) {
+  return T(aksi, payload, { lengkap: true, sesudah: sesudah }).then(function (res) { if (payload.portal) simpanLokal('bt_portal', payload.portal); return selesaiMasuk(res); }, function (e) {
     if (tombol) tombol.classList.remove('memuat');
     if (g) { g.hidden = false; g.querySelector('span').textContent = e.message; } else tampilGalat(e);
     throw e;
   });
 }
-Router.daftar('masuk', {
-  publik: true, polos: true, judul: 'Masuk', kerangka: 'polos', render: function (ctx) {
+/* Halaman masuk dipisah per portal. Server juga menolak peran yang masuk lewat portal yang salah (CC.cekPortal). */
+var PORTAL = {
+  wali: { judul: 'Masuk Wali Kelas', pil: 'Wali Kelas', ikon: 'graduation-cap', kaki: 'Portal Akademik Wali Kelas',
+    ket: 'Masuk dengan akun Google sekolah yang sudah didaftarkan admin untuk kelas Anda.',
+    demo: [['WK', 'Wali Kelas', 'Rina Kartika · XII RPL']] },
+  admin: { judul: 'Masuk Superadmin / Admin', pil: 'Superadmin · Admin', ikon: 'shield-check', kaki: 'Portal Administrasi Sekolah', darurat: true,
+    ket: 'Khusus pengelola sistem dan tata usaha. Wali kelas masuk lewat halaman Wali Kelas.',
+    demo: [['SA', 'Superadmin', 'Jhonatan Sitorus'], ['AD', 'Admin', 'Rina Damayanti']] },
+  ortu: { judul: 'Masuk Orang Tua', pil: 'Orang Tua', ikon: 'users', kaki: 'Portal Orang Tua',
+    ket: 'Biasanya cukup buka tautan raport dari WhatsApp. Halaman ini untuk orang tua yang akun Google-nya sudah didaftarkan sekolah.',
+    demo: [['OT', 'Akun Google', 'Hendra Pratama'], ['OT_TAUTAN', 'Tautan WhatsApp', 'Andi Pratama']] }
+};
+var RUTE_PORTAL = { wali: 'wali', admin: 'admin', ortu: 'masuk-ortu' };
+function portalAwal() { return RUTE_PORTAL[bacaLokal('bt_portal', '')] || 'masuk'; }   // keluar/sesi habis → halaman masuk yang terakhir dipakai
+function kiriLogin(conf, kaki) {
+  var sek = conf.sekolah || 'SMK Bintang Timur Pematangsiantar';
+  return '<section class="login-kiri"><div class="lencana">' + Shell.lambang() + '</div><h1>' + esc(sek.toUpperCase()) + '</h1><p>' + esc(conf.subjudul || 'Sistem Raport Bulanan & Perkembangan Belajar Siswa') + '</p>' +
+    '<div class="ilustrasi">' + ilustrasiLogin() + '</div><div class="kaki"><span>' + esc(kaki) + '</span><span>Tahun Ajaran ' + esc(conf.ta || '') + '</span></div></section>';
+}
+function halamanMasuk(id) {
+  var P = PORTAL[id];
+  return { publik: true, login: true, polos: true, judul: P.judul, kerangka: 'polos', render: function (ctx) {
     return Q('auth.config', {}).catch(function () { return {}; }).then(function (conf) {
-      var sek = conf.sekolah || 'SMK Bintang Timur Pematangsiantar', demo = DEMO;
-      var masukG = demo ? '<div class="pilih-peran">' + [['WK', 'Wali Kelas', 'Rina Kartika · XII RPL'], ['SA', 'Superadmin', 'Jhonatan Sitorus'], ['AD', 'Admin', 'Rina Damayanti'], ['OT_TAUTAN', 'Orang Tua', 'Tautan WA · Andi Pratama']]
-        .map(function (p) { return '<button data-aksi="demo" data-peran="' + p[0] + '"><b>' + p[1] + '</b><small>' + p[2] + '</small></button>'; }).join('') + '</div><p class="kecil redup" style="margin:-8px 0 0">Mode demo: pilih peran untuk mencoba. Di server sungguhan, staf masuk dengan akun Google sekolah.</p>'
-        : conf.googleClientId ? '<div class="gis-wadah" data-gis><button class="btn-google" disabled>' + logoGoogle() + ' Memuat tombol Google…</button></div>'
-          : '<div class="info oranye">' + ikon('triangle-alert') + '<span>Login Google belum diatur. Superadmin: buka <b>Akses darurat</b> di bawah, lalu isi Google Client ID di Pengaturan Sistem → Keamanan.</span></div>';
-      ctx.el.innerHTML = '<div class="login"><section class="login-kiri"><div class="lencana">' + Shell.lambang() + '</div><h1>' + esc(sek.toUpperCase()) + '</h1><p>' + esc(conf.subjudul || 'Sistem Raport Bulanan & Perkembangan Belajar Siswa') + '</p>' +
-        '<div class="ilustrasi">' + ilustrasiLogin() + '</div><div class="kaki"><span>Portal Akademik Wali Kelas</span><span>Tahun Ajaran ' + esc(conf.ta || '') + '</span></div></section>' +
-        '<section class="login-kanan"><div class="login-kartu"><div><h2>Masuk ke Raport Bulanan</h2><div class="emas"></div></div>' + masukG +
-        '<div class="info">' + ikon('message-square-text') + '<span>Orang tua? Buka tautan dari WhatsApp untuk melihat raport anak.</span></div>' +
-        '<div class="info merah" data-galat hidden>' + ikon('circle-alert') + '<span></span></div>' +
-        (demo ? '' : '<details' + (conf.googleClientId ? '' : ' open') + '><summary class="redup kecil" style="cursor:pointer">Akses darurat Superadmin</summary><form class="tumpuk" style="margin-top:14px" data-form-darurat>' +
-          '<div class="medan"><label class="lbl" for="du">Nama pengguna</label><input class="input" id="du" name="u" autocomplete="username" value="darurat"></div>' +
-          '<div class="medan"><label class="lbl" for="dp">Kata sandi</label><input class="input" id="dp" name="p" type="password" autocomplete="current-password"></div>' +
-          '<button class="btn utama blok">' + ikon('shield-check') + ' Masuk Darurat</button></form></details>') + '</div></section></div>';
-      ctx.aksi({ demo: function (b) { masukDengan('auth.demo', { peran: b.getAttribute('data-peran') }, b).catch(function () { }); } });
+      var demo = DEMO, adaG = !!conf.googleClientId;
+      var masukG = demo ? '<div class="pilih-peran' + (P.demo.length === 1 ? ' satu' : '') + '">' + P.demo
+        .map(function (r) { return '<button data-aksi="demo" data-peran="' + r[0] + '"><b>' + r[1] + '</b><small>' + r[2] + '</small></button>'; }).join('') + '</div><p class="kecil redup" style="margin:-8px 0 0">Mode demo: klik untuk mencoba. Di server sungguhan, masuk dengan akun Google.</p>'
+        : adaG ? '<div class="gis-wadah" data-gis><button class="btn-google" disabled>' + logoGoogle() + ' Memuat tombol Google…</button></div>'
+          : '<div class="info oranye">' + ikon('triangle-alert') + '<span>' + (P.darurat ? 'Login Google belum diatur. Superadmin: buka <b>Akses darurat</b> di bawah, lalu isi Google Client ID di Pengaturan Sistem → Keamanan.' : 'Login Google belum diatur oleh Superadmin. Hubungi admin sekolah.') + '</span></div>';
+      var darurat = P.darurat && !demo ? '<details' + (adaG ? '' : ' open') + '><summary class="redup kecil" style="cursor:pointer">Akses darurat Superadmin</summary><form class="tumpuk" style="margin-top:14px" data-form-darurat>' +
+        '<div class="medan"><label class="lbl" for="du">Nama pengguna</label><input class="input" id="du" name="u" autocomplete="username" value="darurat"></div>' +
+        '<div class="medan"><label class="lbl" for="dp">Kata sandi</label><input class="input" id="dp" name="p" type="password" autocomplete="current-password"></div>' +
+        '<button class="btn utama blok">' + ikon('shield-check') + ' Masuk Darurat</button></form></details>' : '';
+      ctx.el.innerHTML = '<div class="login portal-' + id + '">' + kiriLogin(conf, P.kaki) +
+        '<section class="login-kanan"><div class="login-kartu"><div><span class="pil-portal">' + ikon(P.ikon) + ' ' + esc(P.pil) + '</span><h2>' + esc(P.judul) + '</h2><div class="emas"></div><p class="redup" style="margin:14px 0 0">' + esc(P.ket) + '</p></div>' + masukG +
+        (id === 'wali' ? '<div class="info">' + ikon('message-square-text') + '<span>Orang tua? Buka tautan dari WhatsApp untuk melihat raport anak.</span></div>' : '') +
+        '<div class="info merah" data-galat hidden>' + ikon('circle-alert') + '<span></span></div>' + darurat +
+        '<a class="ganti-portal" href="#/masuk">' + ikon('arrow-left') + ' Pilih halaman masuk lain</a></div></section></div>';
+      ctx.aksi({ demo: function (b) { masukDengan('auth.demo', { peran: b.getAttribute('data-peran'), portal: id }, b).catch(function () { }); } });
       ctx.el.addEventListener('submit', function (e) {
         var f = e.target.closest('[data-form-darurat]'); if (!f) return; e.preventDefault();
-        masukDengan('auth.darurat', { username: f.u.value.trim(), password: f.p.value }, f.querySelector('button')).catch(function () { f.p.value = ''; });
+        masukDengan('auth.darurat', { username: f.u.value.trim(), password: f.p.value, portal: 'admin' }, f.querySelector('button')).catch(function () { f.p.value = ''; });
       });
-      if (!demo && conf.googleClientId) ctx.nanti(function () { pasangGIS(conf.googleClientId, ctx); });
+      if (!demo && adaG) ctx.nanti(function () { pasangGIS(conf.googleClientId, ctx, id); });
+    });
+  } };
+}
+Router.daftar('wali', halamanMasuk('wali'));
+Router.daftar('admin', halamanMasuk('admin'));
+Router.daftar('masuk-ortu', halamanMasuk('ortu'));
+Router.daftar('masuk', {
+  publik: true, login: true, polos: true, judul: 'Masuk', kerangka: 'polos', render: function (ctx) {
+    return Q('auth.config', {}).catch(function () { return {}; }).then(function (conf) {
+      var ubin = function (href, ik, judul, isi) { return '<a class="ubin-portal" href="' + href + '"><span class="ik">' + ikon(ik) + '</span><span><b>' + judul + '</b><small>' + isi + '</small></span>' + ikon('chevron-right', 'panah') + '</a>'; };
+      ctx.el.innerHTML = '<div class="login">' + kiriLogin(conf, 'Portal Raport Bulanan') +
+        '<section class="login-kanan"><div class="login-kartu"><div><h2>Masuk ke Raport Bulanan</h2><div class="emas"></div><p class="redup" style="margin:14px 0 0">Pilih halaman sesuai tugas Anda.</p></div>' +
+        '<div class="tumpuk">' + ubin('#/wali', 'graduation-cap', 'Wali Kelas', 'Input nilai, kehadiran, catatan, terbitkan & kirim raport kelas Anda') +
+        ubin('#/admin', 'shield-check', 'Superadmin / Admin', 'Data siswa, kelas & mapel, akun, pengaturan sistem') + '</div>' +
+        '<div class="info">' + ikon('message-square-text') + '<span>Orang tua? Buka tautan dari WhatsApp untuk melihat raport anak. Punya akun Google terdaftar? <a href="#/masuk-ortu">Masuk Orang Tua</a></span></div></div></section></div>';
     });
   }
 });
-function pasangGIS(cid, ctx) {
+function pasangGIS(cid, ctx, portal) {
   var siap = window.google && google.accounts && google.accounts.id ? Promise.resolve() : muatSkrip('https://accounts.google.com/gsi/client');
   siap.then(function () {
     if (ctx.basi()) return;
-    google.accounts.id.initialize({ client_id: cid, ux_mode: 'popup', auto_select: false, callback: function (r) { masukDengan('auth.google', { idToken: r.credential }).catch(function () { }); } });
+    google.accounts.id.initialize({ client_id: cid, ux_mode: 'popup', auto_select: false, callback: function (r) { masukDengan('auth.google', { idToken: r.credential, portal: portal }).catch(function () { }); } });
     var w = $('[data-gis]'); if (!w) return; w.innerHTML = '';
     google.accounts.id.renderButton(w, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: Math.min(456, Math.max(240, w.clientWidth || 320)), locale: 'id', logo_alignment: 'center' });
   }).catch(function () { var g = $('[data-galat]'); if (g) { g.hidden = false; g.querySelector('span').textContent = 'Tombol Google tidak dapat dimuat. Periksa koneksi internet.'; } });

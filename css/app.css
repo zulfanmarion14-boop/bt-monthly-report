@@ -354,6 +354,20 @@ textarea.kode { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
 .pilih-peran { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pilih-peran button { all: unset; box-sizing: border-box; border: 1px solid var(--garis); border-radius: 14px; padding: 14px; cursor: pointer; display: grid; gap: 4px; }
 .pilih-peran button:hover { border-color: var(--biru); background: #F6F9FE; } .pilih-peran b { font-size: 15px; } .pilih-peran small { color: var(--abu); }
+.pilih-peran.satu { grid-template-columns: minmax(0, 1fr); }
+.pil-portal { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--biru); background: #EAF1FB; border-radius: 999px; padding: 5px 12px; margin-bottom: 12px; }
+.pil-portal .i { width: 15px; height: 15px; }
+.portal-admin .pil-portal { color: #7A5200; background: #FFF3D6; }
+.portal-admin .login-kiri { background: radial-gradient(1200px 600px at 20% 110%, #2A3550 0, transparent 60%), linear-gradient(160deg, #16213A, #0B2D5E); }
+.portal-admin .login-kartu .emas { background: var(--navy); }
+.ubin-portal { display: grid; grid-template-columns: 48px minmax(0, 1fr) 20px; gap: 14px; align-items: center; border: 1px solid var(--garis); border-radius: 16px; padding: 16px; color: inherit; text-decoration: none; transition: border-color .15s, background .15s; }
+.ubin-portal:hover, .ubin-portal:focus-visible { border-color: var(--biru); background: #F6F9FE; }
+.ubin-portal .ik { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: #EAF1FB; color: var(--biru); }
+.ubin-portal:nth-child(2) .ik { background: #FFF3D6; color: #7A5200; }
+.ubin-portal b { display: block; font-size: 17px; } .ubin-portal small { display: block; color: var(--abu); font-size: 13.5px; line-height: 1.4; margin-top: 2px; }
+.ubin-portal .panah { color: var(--abu); }
+.ganti-portal { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--abu); text-decoration: none; justify-self: start; }
+.ganti-portal:hover { color: var(--biru); } .ganti-portal .i { width: 16px; height: 16px; }
 
 /* Portal orang tua */
 .ortu { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; background: var(--kanvas); padding-bottom: 110px; }

@@ -283,7 +283,7 @@ var Sesi = {
   simpan: function (token, me) { this.token = token; this.me = me; this.uid = String(hashData(me && me.email)); simpanLokal('bt_sesi', { token: token, me: me }); },
   simpanToken: function (t) { this.token = t; var s = bacaLokal('bt_sesi', null); if (s) { s.token = t; simpanLokal('bt_sesi', s); } },
   hapus: function () { Data.hapusSemua(); simpanSesiStore('boot_' + this.uid, null); simpanSesiStore('st_' + this.uid, null); simpanLokal('bt_sesi', null); this.token = ''; this.me = null; this.boot = null; Shell.siap = false; },
-  berakhir: function (pesan) { if (!this.token) return; this.hapus(); toast('Sesi berakhir', pesan || 'Silakan masuk kembali.', 'awas'); location.hash = '#/masuk'; Router.tampilkan(); },
+  berakhir: function (pesan) { if (!this.token) return; this.hapus(); toast('Sesi berakhir', pesan || 'Silakan masuk kembali.', 'awas'); location.hash = '#/' + portalAwal(); Router.tampilkan(); },
   bootTersimpan: function () { return bacaSesiStore('boot_' + this.uid, null); },
   terapkanBoot: function (b) {
     this.boot = b; this.me = b.me; simpanSesiStore('boot_' + this.uid, b);
@@ -318,10 +318,11 @@ var Router = {
   tampilkan: function (o) {
     o = o || {};
     var r = Router.urai(), def = Halaman[r.id];
-    if (def && def.publik) return Router._render(r, def, o, true);
-    if (!Sesi.token || !Sesi.boot) { if (r.id !== 'masuk') { history.replaceState(null, '', '#/masuk'); } return Router._render({ id: 'masuk', arg: [], q: {} }, Halaman.masuk, o, true); }
+    var masuk = !!(Sesi.token && Sesi.boot);
+    if (def && def.publik && !(def.login && masuk)) return Router._render(r, def, o, true);   // halaman masuk saat sudah login → ke beranda
+    if (!masuk) { var tuju = portalAwal(); history.replaceState(null, '', '#/' + tuju); return Router._render({ id: tuju, arg: [], q: {} }, Halaman[tuju], o, true); }
     var bolehkan = Sesi.boot.menu.map(function (m) { return m.id; });
-    if (!def || r.id === 'masuk' || (bolehkan.indexOf(r.id) < 0 && !def.semua)) {
+    if (!def || def.login || (bolehkan.indexOf(r.id) < 0 && !def.semua)) {
       var awal = Sesi.me.peran === 'OT' ? 'ortu' : 'dashboard';
       history.replaceState(null, '', '#/' + awal); r = { id: awal, arg: [], q: {} }; def = Halaman[awal];
     }
@@ -462,7 +463,7 @@ var Shell = {
       { kanan: true, lebar: 280, pilih: Shell.pilihAkun });
   },
   pilihAkun: function (v) { if (v === 'keluar') Shell.keluar(); if (v === 'pasang') PWA.pasang(); if (v === 'segar') { Data.hapusSemua(); Sesi.muatBoot().then(function () { Shell.siap = false; Router.tampilkan(); toast('Data diperbarui', '', 'ok', 1800); }).catch(tampilGalat); } },
-  keluar: function () { Sesi.hapus(); location.hash = '#/masuk'; Router.tampilkan(); }
+  keluar: function () { Sesi.hapus(); location.hash = '#/' + portalAwal(); Router.tampilkan(); }
 };
 
 /* Polling adaptif notifikasi lonceng: hanya saat tab terlihat; 60 dtk aktif, 180 dtk diam */

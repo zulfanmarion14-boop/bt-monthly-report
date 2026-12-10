@@ -464,7 +464,9 @@ CC.A['notif.inapp'] = {
 };
 
 /* ===== Logika_Auth.gs ===== */
-/* Logika_Auth.gs — Masuk dengan Google, akses darurat Superadmin, dan tautan token orang tua. */
+/* Logika_Auth.gs — Masuk dengan Google, akses darurat Superadmin, dan tautan token orang tua.
+ * Halaman masuk dipisah per portal: 'wali' (Wali Kelas), 'admin' (Superadmin/Admin), 'ortu' (orang tua ber-akun Google).
+ * Server menolak peran yang masuk lewat portal yang bukan miliknya, jadi pemisahan tidak hanya di tampilan. */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
 
@@ -476,8 +478,21 @@ CC.A['auth.config'] = {
   }
 };
 
+/* Portal masuk → peran yang boleh lewat. Tanpa portal (klien lama) = semua peran terdaftar. */
+CC.PORTAL = { wali: ['WK'], admin: ['SA', 'AD'], ortu: ['OT'] };
+CC.cekPortal = function (portal, peran) {
+  if (!portal) return;
+  var boleh = CC.PORTAL[portal];
+  if (!boleh) throw CC.galat('VALIDATION', 'Halaman masuk tidak dikenal.');
+  if (boleh.indexOf(peran) >= 0) return;
+  var arah = peran === 'WK' ? 'Akun ini terdaftar sebagai Wali Kelas. Silakan masuk lewat halaman Masuk Wali Kelas.'
+    : peran === 'OT' ? 'Akun ini terdaftar sebagai orang tua. Buka raport anak lewat tautan dari WhatsApp atau halaman Masuk Orang Tua.'
+    : 'Akun ini terdaftar sebagai ' + (peran === 'SA' ? 'Superadmin' : 'Admin') + '. Silakan masuk lewat halaman Masuk Superadmin/Admin.';
+  throw CC.galat('PORTAL', arah);
+};
+
 /* Satu pintu untuk semua cara masuk staf/ortu via email Google. */
-CC.masukEmail = function (email, metode) {
+CC.masukEmail = function (email, metode, portal) {
   email = String(email || '').trim().toLowerCase();
   if (!CC.u.emailValid(email)) throw CC.galat('AUTH_DENIED', 'Email Google tidak valid.');
   var db = CC.env.db, utama = CC.env.sesi.superadminUtama(), u = db.get(CC.T.USER, email), peran, nama;
@@ -488,6 +503,7 @@ CC.masukEmail = function (email, metode) {
     if (!peran) throw CC.galat('AUTH_DENIED', 'Peran akun Anda belum diatur. Hubungi admin sekolah.');
     nama = u.Nama || email;
   }
+  CC.cekPortal(portal, peran);
   var info = { e: email, r: peran, n: nama };
   if (peran === 'WK') {
     info.k = CC.kelasWali(email);
@@ -500,7 +516,7 @@ CC.masukEmail = function (email, metode) {
   var token = CC.env.sesi.buat(info);
   CC.env.lock(function () {
     if (u && String(u.Login_Terakhir || '').slice(0, 13) !== CC.u.waktu().slice(0, 13)) db.update(CC.T.USER, email, { Login_Terakhir: CC.u.waktu() });   // maks. 1×/jam agar cache tidak sering basi
-    CC.log({ user: { email: email, peran: peran } }, 'Masuk', 'Metode: ' + metode);
+    CC.log({ user: { email: email, peran: peran } }, 'Masuk', 'Metode: ' + metode + (portal ? ' · halaman ' + portal : ''));
   });
   return { token: token, me: CC.me(info) };
 };
@@ -508,12 +524,13 @@ CC.masukEmail = function (email, metode) {
 CC.A['auth.google'] = {
   publik: true, tulis: true, kunciSendiri: true, fn: function (ctx, p) {
     var email = CC.env.google.verifikasi(String(p.idToken || ''));   // UrlFetch di luar lock
-    return CC.masukEmail(email, 'Google');
+    return CC.masukEmail(email, 'Google', p.portal ? String(p.portal) : '');
   }
 };
 
 CC.A['auth.darurat'] = {
   publik: true, tulis: true, kunciSendiri: true, fn: function (ctx, p) {
+    if (p.portal && p.portal !== 'admin') throw CC.galat('PORTAL', 'Akses darurat hanya tersedia di halaman Masuk Superadmin/Admin.');
     CC.env.sesi.cekDarurat(String(p.username || ''), String(p.password || ''));   // gagal → galat + hitung penguncian
     var info = { e: 'darurat', r: 'SA', n: 'Akses Darurat', d: 1 };
     var token = CC.env.sesi.buat(info);
@@ -543,7 +560,7 @@ CC.A['auth.demo'] = {
       var s = CC.env.db.all(CC.T.SISWA)[0];
       return CC.A['auth.ortu'].fn(ctx, { token: s.Token_Akses });
     }
-    return CC.masukEmail(peta[p.peran] || peta.WK, 'Demo');
+    return CC.masukEmail(peta[p.peran] || peta.WK, 'Demo', p.portal ? String(p.portal) : '');
   }
 };
 
