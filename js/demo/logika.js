@@ -343,10 +343,15 @@ CC.rataNilai = function (nilai, mapel) {   // rata-rata berbobot dari mapel yang
 };
 
 /* ============================================================ RBAC */
+/* Template WA: per kelas (Pengaturan WA_TEMPLATE__<ID_Kelas>) bila ada, selain itu template sekolah. */
+CC.templateWA = function (kelas, s) {
+  s = s || CC.setelan(); var t = s['WA_TEMPLATE__' + kelas];
+  return { teks: t || s.WA_TEMPLATE, kelas: !!t };
+};
 CC.kelasAkses = function (ctx) {
   var u = ctx.user;
   if (u.peran === 'SA' || u.peran === 'AD') return CC.daftarKelas().map(function (k) { return k.ID_Kelas; });
-  if (u.peran === 'WK') return (u.kelas || []).filter(function (id) { return !!CC.env.db.get(CC.T.KELAS, id); });
+  if (u.peran === 'WK') return CC.kelasWali(u.email);                       // langsung dari kolom Wali_Kelas: kelas baru/lepas berlaku seketika
   return [];
 };
 CC.cekKelas = function (ctx, id) {
@@ -365,7 +370,7 @@ CC.cekSiswa = function (ctx, id) {
   if (!s) throw CC.galat('NOT_FOUND', 'Siswa tidak ditemukan.');
   var u = ctx.user;
   if (u.peran === 'OT' && (u.siswa || []).indexOf(id) < 0) throw CC.galat('FORBIDDEN', 'Anda hanya dapat melihat data anak sendiri.');
-  if (u.peran === 'WK' && (u.kelas || []).indexOf(s.Kelas) < 0) throw CC.galat('FORBIDDEN', 'Siswa ini bukan dari kelas Anda.');
+  if (u.peran === 'WK' && CC.kelasAkses(ctx).indexOf(s.Kelas) < 0) throw CC.galat('FORBIDDEN', 'Siswa ini bukan dari kelas Anda.');
   return s;
 };
 CC.statusTerbit = function (kelas, bulan) {
@@ -415,8 +420,9 @@ CC.A['auth.boot'] = {
     var ta = /^\d{4}\/\d{4}$/.test(s.TAHUN_AJARAN) ? s.TAHUN_AJARAN : CC.u.taDari(aktif);
     var bulan = CC.u.bulanTA(ta).filter(function (b) { return b <= aktif; });
     if (!bulan.length) bulan = [aktif];
+    var me = CC.me(u); if (u.peran === 'WK') me.kelas = kelas.map(function (k) { return k.id; });
     return {
-      me: CC.me(u),
+      me: me,
       menu: CC.MENU.filter(function (m) { return m.peran.indexOf(u.peran) >= 0; })
         .map(function (m) { return { id: m.id, label: m.label, pendek: m.pendek || m.label, ikon: m.ikon, hp: !!m.hp, bawah: !!m.bawah }; }),
       kelas: kelas,
@@ -426,7 +432,7 @@ CC.A['auth.boot'] = {
       nilai: { predikat: CC.ambang(s.PREDIKAT), kategori: CC.ambang(s.KATEGORI), kkm: +s.KKM_DEFAULT || 75 },
       hariEfektif: CC.u.json(s.HARI_EFEKTIF, {}), hariDefault: +s.HARI_EFEKTIF_DEFAULT || 22, tanggalTerbit: s.TANGGAL_TERBIT,
       saran: String(s.SARAN_CATATAN || '').split('|').filter(String),
-      wa: { aktif: s.WA_AKTIF === 'YA', template: s.WA_TEMPLATE },
+      wa: { aktif: s.WA_AKTIF === 'YA', template: s.WA_TEMPLATE, ubahSekolah: u.peran === 'SA' || u.peran === 'AD' },
       slip: { kertas: s.SLIP_KERTAS || '58', template: s.SLIP_TEMPLATE || CC.SLIP_BAWAAN },
       versi: CC.VERSI, demo: !!CC.env.demo
     };
@@ -506,8 +512,7 @@ CC.masukEmail = function (email, metode, portal) {
   CC.cekPortal(portal, peran);
   var info = { e: email, r: peran, n: nama };
   if (peran === 'WK') {
-    info.k = CC.kelasWali(email);
-    if (!info.k.length) throw CC.galat('AUTH_DENIED', 'Akun wali kelas Anda belum dihubungkan ke kelas mana pun. Hubungi admin sekolah.');
+    info.k = CC.kelasWali(email);   // boleh kosong: wali kelas baru membuat kelas pertamanya sendiri
   }
   if (peran === 'OT') {
     info.s = String((u && u.ID_Siswa_Terkait) || '').split(/[,;\s]+/).filter(function (x) { return x && db.get(CC.T.SISWA, x); });
@@ -555,7 +560,7 @@ CC.A['auth.demo'] = {
   publik: true, fn: function (ctx, p) {
     if (!CC.env.demo) throw CC.galat('FORBIDDEN', 'Hanya tersedia di mode demo.');
     var peta = { SA: 'jhonatan.sitorus@smkbintangtimur.sch.id', AD: 'rina.damayanti@smkbintangtimur.sch.id',
-      WK: 'rina.kartika@smkbintangtimur.sch.id', OT: 'hendra.pratama82@gmail.com' };
+      WK: 'rina.kartika@smkbintangtimur.sch.id', WK_BARU: 'dewi.anggraini@smkbintangtimur.sch.id', OT: 'hendra.pratama82@gmail.com' };
     if (p.peran === 'OT_TAUTAN') {
       var s = CC.env.db.all(CC.T.SISWA)[0];
       return CC.A['auth.ortu'].fn(ctx, { token: s.Token_Akses });
@@ -603,7 +608,7 @@ CC.dataKelas = function (ctx, kelas, bulan) {
   var P = db.get(CC.T.TERBIT, kelas + '|' + bulan);
   var rataArr = rows.filter(function (r) { return r.rata !== null; }).map(function (r) { return r.rata; });
   var out = {
-    kelas: K, bulan: bulan, ta: ta, mapel: mapel, rows: rows, grafik: grafik, hariEfektif: heDefault,
+    kelas: K, bulan: bulan, ta: ta, mapel: mapel, rows: rows, grafik: grafik, hariEfektif: heDefault, tpl: CC.templateWA(kelas, s),
     tanggal: CC.tanggalTerbit(bulan, s),
     status: {
       status: P ? String(P.Status || 'Draf') : 'Draf', waktu: P ? String(P.Waktu_Terbit || '') : '', oleh: P ? String(P.Diterbitkan_Oleh || '') : '',
@@ -640,7 +645,6 @@ CC.A['nilai.simpan'] = {
   peran: ['SA', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, kelas = CC.cekKelas(ctx, p.kelas), bulan = CC.cekBulan(p.bulan), alasan = CC.u.bersih(p.alasan, 300);
     CC.cekTerkunci(kelas, bulan);
-    if (ctx.user.peran === 'SA' && !alasan) throw CC.galat('VALIDATION', 'Input nilai oleh Superadmin hanya untuk keadaan darurat. Isi alasannya.');
     var mapel = {}, siswa = {};
     CC.mapelKelas(kelas).forEach(function (m) { mapel[m.id] = m; });
     CC.siswaKelas(kelas).forEach(function (x) { siswa[x.ID_Siswa] = x; });
@@ -662,7 +666,7 @@ CC.A['nilai.simpan'] = {
     if (p.selesai) CC.upsertTerbit(kelas, bulan, { Status: 'Selesai' });
     if (n || p.selesai) {
       var K = CC.kelasInfo(kelas);
-      CC.log(ctx, p.impor ? 'Impor nilai' : (ctx.user.peran === 'SA' ? 'Input nilai darurat' : 'Input nilai'),
+      CC.log(ctx, p.impor ? 'Impor nilai' : 'Input nilai',
         K.nama + ' · ' + CC.u.labelBulan(bulan) + ' · ' + n + ' nilai diubah' + (p.selesai ? ' · ditandai selesai' : ''), alasan);
     }
     return { diubah: n, salah: salah, jam: CC.u.jam() };
@@ -674,7 +678,6 @@ CC.A['absensi.simpan'] = {
   peran: ['SA', 'WK'], tulis: true, fn: function (ctx, p) {
     var kelas = CC.cekKelas(ctx, p.kelas), bulan = CC.cekBulan(p.bulan), alasan = CC.u.bersih(p.alasan, 300);
     CC.cekTerkunci(kelas, bulan);
-    if (ctx.user.peran === 'SA' && !alasan) throw CC.galat('VALIDATION', 'Isi alasan input darurat oleh Superadmin.');
     var siswa = {}; CC.siswaKelas(kelas).forEach(function (x) { siswa[x.ID_Siswa] = 1; });
     var he = Math.round(CC.u.angka(p.hariEfektif) || CC.hariEfektif(bulan));
     if (he < 1 || he > 31) throw CC.galat('VALIDATION', 'Hari efektif harus 1–31.');
@@ -695,7 +698,7 @@ CC.A['absensi.simpan'] = {
 
 /* ---------- Simpan catatan wali kelas ---------- */
 CC.A['catatan.simpan'] = {
-  peran: ['WK'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'WK'], tulis: true, fn: function (ctx, p) {
     var kelas = CC.cekKelas(ctx, p.kelas), bulan = CC.cekBulan(p.bulan);
     CC.cekTerkunci(kelas, bulan);
     var s = CC.cekSiswa(ctx, p.s);
@@ -954,7 +957,7 @@ CC.A['wa.kirim'] = {
     var waOn = s.WA_AKTIF === 'YA', emOn = s.EMAIL_CADANGAN === 'YA';
     if (!waOn && !emOn) throw CC.galat('VALIDATION', 'Notifikasi WhatsApp dan email sedang dimatikan di pengaturan.');
     var K = CC.kelasInfo(kelas), pilih = p.siswa && p.siswa.length ? p.siswa : null, now = CC.u.waktu();
-    var n = { antre: 0, lewati: 0, sudah: 0 };
+    var n = { antre: 0, lewati: 0, sudah: 0 }, tpl = CC.templateWA(kelas, s).teks;
     CC.siswaKelas(kelas).forEach(function (x) {
       if (pilih && pilih.indexOf(x.ID_Siswa) < 0) return;
       var id = 'N-' + x.ID_Siswa + '-' + bulan, ada = db.get(CC.T.LOGN, id);
@@ -966,7 +969,7 @@ CC.A['wa.kirim'] = {
       else if (waOn && CC.u.hpValid(hp) && x.Status_WA !== 'Tidak Terdaftar') { kanal = 'WA'; tujuan = hp; }
       else if (emOn && CC.u.emailValid(x.Email_Ortu)) { kanal = 'EMAIL'; tujuan = String(x.Email_Ortu).trim(); }
       else { status = 'Dilewati'; respon = hp ? 'Nomor WA tidak valid/tidak terdaftar' : 'Nomor WA kosong'; kanal = 'WA'; tujuan = hp; }
-      var pesan = CC.isiTemplate(s.WA_TEMPLATE, CC.varPesan(x, K.nama, bulan, snap.r, snap.c, s));
+      var pesan = CC.isiTemplate(tpl, CC.varPesan(x, K.nama, bulan, snap.r, snap.c, s));
       var row = { ID: id, ID_Siswa: x.ID_Siswa, Nama_Siswa: x.Nama, ID_Kelas: kelas, Bulan: bulan, Kanal: kanal, Tujuan: tujuan, Pesan: pesan,
         Status_Kirim: status, Percobaan: 0, Respon: respon, Waktu_Antre: now, Waktu_Kirim: status === 'Dilewati' ? now : '', Oleh: ctx.user.email };
       if (ada) db.update(CC.T.LOGN, id, row); else db.insert(CC.T.LOGN, [row]);
@@ -1052,49 +1055,71 @@ CC.A['wa.cek'] = {
   }
 };
 
+/* Template sekolah (Superadmin/Admin) atau template khusus satu kelas (siapa pun yang memegang kelas itu).
+ * p.kelas + p.pakaiSekolah → hapus template kelas, kembali ke template sekolah. */
 CC.A['wa.template.simpan'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
+    var kelas = p.kelas ? CC.cekKelas(ctx, p.kelas) : '';
+    if (!kelas && ctx.user.peran === 'WK') throw CC.galat('FORBIDDEN', 'Wali kelas hanya dapat mengubah template untuk kelasnya sendiri.');
+    if (kelas && p.pakaiSekolah) {
+      var kosong = {}; kosong['WA_TEMPLATE__' + kelas] = ''; CC.setelSimpan(kosong);
+      CC.log(ctx, 'Template WA kelas', CC.kelasInfo(kelas).nama + ' · kembali ke template sekolah');
+      return CC.templateWA(kelas);
+    }
     var t = CC.u.bersih(p.template, 1500);
     if (t.length < 20) throw CC.galat('VALIDATION', 'Template terlalu pendek.', { template: 'Minimal 20 karakter' });
     if (t.indexOf('{tautan}') < 0) throw CC.galat('VALIDATION', 'Template wajib memuat {tautan} agar orang tua dapat membuka raport.', { template: 'Tambahkan {tautan}' });
-    CC.setelSimpan({ WA_TEMPLATE: t });
-    CC.log(ctx, 'Ubah template WA', t.length + ' karakter');
-    return true;
+    var set = {}; set[kelas ? 'WA_TEMPLATE__' + kelas : 'WA_TEMPLATE'] = t;
+    CC.setelSimpan(set);
+    CC.log(ctx, kelas ? 'Template WA kelas' : 'Ubah template WA sekolah', (kelas ? CC.kelasInfo(kelas).nama + ' · ' : '') + t.length + ' karakter');
+    return kelas ? CC.templateWA(kelas) : { teks: t, kelas: false };
   }
 };
 
 /* ===== Logika_Admin.gs ===== */
 /* Logika_Admin.gs — Data induk: siswa, kelas & mapel, pengguna (RBAC + perlindungan Superadmin),
- * tahun ajaran & bulan aktif, reset token orang tua, impor Excel idempoten. */
+ * tahun ajaran & bulan aktif, reset token orang tua, impor Excel idempoten.
+ * Wali Kelas mengelola penuh siswa, kelas, dan mapel — hanya untuk kelas yang ia pegang (kolom Wali_Kelas).
+ * Kelas yang dibuat wali kelas otomatis menjadi kelasnya sendiri. Pengguna & tahun ajaran tetap Superadmin/Admin. */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
 
+CC.bolehKelas = function (ctx, kelas) { return ctx.user.peran !== 'WK' || CC.kelasWali(ctx.user.email).indexOf(kelas) >= 0; };
+CC.wajibKelasSendiri = function (ctx, kelas, pesan) {
+  if (!CC.bolehKelas(ctx, kelas)) throw CC.galat('FORBIDDEN', pesan || 'Anda hanya dapat mengelola kelas yang Anda pegang.');
+};
+
 CC.A['master.data'] = {
-  peran: ['SA', 'AD'], fn: function (ctx) {
-    var db = CC.env.db, s = CC.setelan(), utama = CC.env.sesi.superadminUtama(), jml = {};
+  peran: ['SA', 'AD', 'WK'], fn: function (ctx) {
+    var db = CC.env.db, s = CC.setelan(), utama = CC.env.sesi.superadminUtama(), jml = {}, wk = ctx.user.peran === 'WK';
+    var milik = {}; if (wk) CC.kelasWali(ctx.user.email).forEach(function (id) { milik[id] = 1; });
+    var tampil = function (kelas) { return !wk || !!milik[kelas]; };
     db.all(CC.T.SISWA).forEach(function (x) { if (x.Status_Aktif === 'Aktif') jml[x.Kelas] = (jml[x.Kelas] || 0) + 1; });
-    var pengguna = db.all(CC.T.USER).map(function (u) {
+    var pengguna = wk ? [] : db.all(CC.T.USER).map(function (u) {
       return { email: u.Email, nama: u.Nama, peran: CC.KODE_PERAN[u.Peran] || '', kelas: CC.kelasWali(u.Email), siswa: String(u.ID_Siswa_Terkait || ''),
         nip: String(u.NIP || ''), status: u.Status || 'Aktif', login: String(u.Login_Terakhir || ''), utama: u.Email === utama };
     });
-    if (utama && !pengguna.some(function (u) { return u.email === utama; }))
+    if (!wk && utama && !pengguna.some(function (u) { return u.email === utama; }))
       pengguna.unshift({ email: utama, nama: 'Superadmin Utama', peran: 'SA', kelas: [], siswa: '', nip: '', status: 'Aktif', login: '', utama: true });
     return {
-      siswa: db.all(CC.T.SISWA).map(function (x) {
+      siswa: db.all(CC.T.SISWA).filter(function (x) { return tampil(x.Kelas); }).map(function (x) {
         return { id: x.ID_Siswa, nis: String(x.NIS || ''), nisn: String(x.NISN || ''), nama: x.Nama, jk: x.JK || '', kelas: x.Kelas, ortu: x.Nama_Orang_Tua || '',
           wa: String(x.No_WA_Ortu || ''), email: x.Email_Ortu || '', status: x.Status_Aktif || 'Aktif', statusWa: x.Status_WA || '', optout: x.OptOut === 'YA' };
       }),
-      kelas: CC.env.db.all(CC.T.KELAS).map(function (k) {
+      kelas: CC.env.db.all(CC.T.KELAS).filter(function (k) { return tampil(k.ID_Kelas); }).map(function (k) {
         var w = k.Wali_Kelas ? db.get(CC.T.USER, String(k.Wali_Kelas).toLowerCase()) : null;
         return { id: k.ID_Kelas, nama: k.Nama_Kelas, tingkat: String(k.Tingkat || ''), jurusan: k.Jurusan || '', wali: k.Wali_Kelas || '', waliNama: w ? w.Nama : '',
           aktif: k.Aktif !== 'TIDAK', jumlah: jml[k.ID_Kelas] || 0 };
       }),
-      mapel: db.all(CC.T.MAPEL).map(function (m) {
+      mapel: db.all(CC.T.MAPEL).filter(function (m) { return tampil(m.ID_Kelas); }).map(function (m) {
         return { kelas: m.ID_Kelas, id: m.ID_Mapel, nama: m.Nama_Mapel, lengkap: m.Nama_Lengkap || '', kkm: m.KKM, bobot: m.Bobot || 1, urutan: m.Urutan || '' };
       }),
       pengguna: pengguna,
       ta: { ta: s.TAHUN_AJARAN, aktif: s.BULAN_AKTIF, hari: CC.u.json(s.HARI_EFEKTIF, {}), hariDefault: +s.HARI_EFEKTIF_DEFAULT || 22, kkm: +s.KKM_DEFAULT || 75 },
-      utama: utama, bisaAdmin: ctx.user.peran === 'SA'
+      utama: wk ? '' : utama, bisaAdmin: ctx.user.peran === 'SA', wk: wk,
+      // sumber "salin mapel": semua kelas sekolah (hanya nama & jumlah mapel, tanpa data siswa)
+      sumberMapel: (function () { var g = db.grup(CC.T.MAPEL, 'ID_Kelas'); return db.all(CC.T.KELAS).filter(function (k) { return (g[k.ID_Kelas] || []).length; })
+        .map(function (k) { return { id: k.ID_Kelas, nama: k.Nama_Kelas, mapel: (g[k.ID_Kelas] || []).length }; }); })()
     };
   }
 };
@@ -1121,12 +1146,14 @@ CC.idSiswaBaru = function () {
   return id;
 };
 CC.A['master.siswa.simpan'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, d = p.data || {}, lama = d.ID_Siswa ? db.get(CC.T.SISWA, d.ID_Siswa) : null;
     if (d.ID_Siswa && !lama) throw CC.galat('NOT_FOUND', 'Data siswa tidak ditemukan.');
+    if (lama) CC.wajibKelasSendiri(ctx, lama.Kelas, 'Siswa ini bukan dari kelas Anda.');
     var cek = CC.validasiSiswa(d, function (k) { return !!db.get(CC.T.KELAS, k); });
+    if (!cek.f.Kelas && !CC.bolehKelas(ctx, cek.v.Kelas)) cek.f.Kelas = 'Pilih salah satu kelas yang Anda pegang';
     var dupNis = db.all(CC.T.SISWA).filter(function (x) { return String(x.NIS) === cek.v.NIS && x.ID_Siswa !== d.ID_Siswa; })[0];
-    if (dupNis) cek.f.NIS = 'NIS sudah dipakai ' + dupNis.Nama;
+    if (dupNis) cek.f.NIS = CC.bolehKelas(ctx, dupNis.Kelas) ? 'NIS sudah dipakai ' + dupNis.Nama : 'NIS sudah dipakai siswa di kelas lain';
     if (Object.keys(cek.f).length) throw CC.galat('VALIDATION', 'Periksa kembali isian yang ditandai.', cek.f);
     var v = cek.v; v.Diperbarui = CC.u.waktu();
     if (lama) {
@@ -1142,9 +1169,10 @@ CC.A['master.siswa.simpan'] = {
   }
 };
 CC.A['master.siswa.hapus'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, x = db.get(CC.T.SISWA, p.id);
     if (!x) throw CC.galat('NOT_FOUND', 'Data siswa tidak ditemukan.');
+    CC.wajibKelasSendiri(ctx, x.Kelas, 'Siswa ini bukan dari kelas Anda.');
     if ((db.grup(CC.T.NILAI, 'ID_Siswa')[x.ID_Siswa] || []).length || (db.grup(CC.T.ABSEN, 'ID_Siswa')[x.ID_Siswa] || []).length)
       throw CC.galat('VALIDATION', 'Siswa ini sudah memiliki nilai/raport, jadi tidak dapat dihapus. Ubah statusnya menjadi Pindah atau Lulus.');
     db.remove(CC.T.SISWA, x.ID_Siswa);
@@ -1155,13 +1183,17 @@ CC.A['master.siswa.hapus'] = {
 };
 /* Impor idempoten: upsert berdasarkan NIS, pindai dulu (dryRun) sebelum menulis. */
 CC.A['master.siswa.impor'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, kelasNama = {}, res = { tambah: 0, ubah: 0, lewati: 0, salah: [] }, nisLama = {}, lihat = {};
+    var milik = ctx.user.peran === 'WK' ? CC.kelasWali(ctx.user.email) : null;
+    var bawaan = p.kelas && db.get(CC.T.KELAS, p.kelas) ? p.kelas : (milik && milik.length === 1 ? milik[0] : '');   // kolom Kelas kosong → kelas ini
     db.all(CC.T.KELAS).forEach(function (k) { kelasNama[String(k.ID_Kelas).toLowerCase()] = k.ID_Kelas; kelasNama[String(k.Nama_Kelas).toLowerCase()] = k.ID_Kelas; });
     db.all(CC.T.SISWA).forEach(function (x) { nisLama[String(x.NIS)] = x; });
     (p.baris || []).slice(0, 3000).forEach(function (b, i) {
-      b.Kelas = kelasNama[String(b.Kelas || '').trim().toLowerCase()] || b.Kelas;
+      b.Kelas = String(b.Kelas || '').trim() ? (kelasNama[String(b.Kelas).trim().toLowerCase()] || b.Kelas) : bawaan;
       var cek = CC.validasiSiswa(b, function (k) { return !!db.get(CC.T.KELAS, k); });
+      if (!cek.f.Kelas && !CC.bolehKelas(ctx, cek.v.Kelas)) cek.f.Kelas = 'bukan kelas yang Anda pegang';
+      if (!cek.f.NIS && nisLama[cek.v.NIS] && !CC.bolehKelas(ctx, nisLama[cek.v.NIS].Kelas)) cek.f.NIS = 'sudah dipakai siswa di kelas lain';
       if (Object.keys(cek.f).length) { res.salah.push({ baris: i + 2, pesan: Object.keys(cek.f).map(function (k) { return k + ': ' + cek.f[k]; }).join('; ') }); return; }
       var v = cek.v;
       if (lihat[v.NIS]) { res.lewati++; return; } lihat[v.NIS] = 1;
@@ -1187,8 +1219,8 @@ CC.A['master.siswa.impor'] = {
   }
 };
 CC.A['master.token.reset'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
-    var x = CC.env.db.get(CC.T.SISWA, p.s); if (!x) throw CC.galat('NOT_FOUND', 'Siswa tidak ditemukan.');
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
+    var x = CC.cekSiswa(ctx, p.s);
     var tok = CC.env.acak(28);
     CC.env.db.update(CC.T.SISWA, x.ID_Siswa, { Token_Akses: tok, Diperbarui: CC.u.waktu() });
     CC.env.sesi.cabut('ortu:' + x.ID_Siswa);
@@ -1204,17 +1236,18 @@ CC.sinkronWali = function (emails) {   // Kelas_Diampu di Pengguna mengikuti kol
     e = String(e || '').toLowerCase(); if (!e || !db.get(CC.T.USER, e)) return;
     var nama = CC.kelasWali(e).map(function (id) { var k = db.get(CC.T.KELAS, id); return k ? k.Nama_Kelas : id; }).join(', ');
     db.update(CC.T.USER, e, { Kelas_Diampu: nama });
-    CC.env.sesi.cabut(e);
   });
 };
 CC.A['master.kelas.simpan'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
-    var db = CC.env.db, d = p.data || {}, f = {}, nama = CC.u.bersih(d.Nama_Kelas, 40);
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
+    var db = CC.env.db, d = p.data || {}, f = {}, nama = CC.u.bersih(d.Nama_Kelas, 40), wk = ctx.user.peran === 'WK';
+    if (d.ID_Kelas) { if (!db.get(CC.T.KELAS, d.ID_Kelas)) throw CC.galat('NOT_FOUND', 'Kelas tidak ditemukan.'); CC.wajibKelasSendiri(ctx, d.ID_Kelas, 'Anda hanya dapat mengubah kelas yang Anda pegang.'); }
     var id = d.ID_Kelas || nama.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
     if (nama.length < 2) f.Nama_Kelas = 'Nama kelas wajib diisi';
-    if (!d.ID_Kelas && db.get(CC.T.KELAS, id)) f.Nama_Kelas = 'Kelas dengan nama ini sudah ada';
-    var wali = CC.u.bersih(d.Wali_Kelas, 120).toLowerCase();
-    if (wali) { var w = db.get(CC.T.USER, wali); if (!w || w.Peran !== 'Wali Kelas') f.Wali_Kelas = 'Daftarkan dulu email ini sebagai pengguna Wali Kelas'; }
+    var kembar = db.all(CC.T.KELAS).filter(function (k) { return k.ID_Kelas !== d.ID_Kelas && (k.ID_Kelas === id || String(k.Nama_Kelas).replace(/\s+/g, ' ').trim().toLowerCase() === nama.replace(/\s+/g, ' ').toLowerCase()); })[0];
+    if (!f.Nama_Kelas && kembar) { var wk2 = kembar.Wali_Kelas ? db.get(CC.T.USER, String(kembar.Wali_Kelas).toLowerCase()) : null; f.Nama_Kelas = 'Kelas ' + kembar.Nama_Kelas + ' sudah ada' + (wk2 ? ' (wali: ' + wk2.Nama + ')' : ''); }
+    var wali = wk ? ctx.user.email : CC.u.bersih(d.Wali_Kelas, 120).toLowerCase();   // kelas buatan wali kelas = kelasnya sendiri
+    if (wali && !wk) { var w = db.get(CC.T.USER, wali); if (!w || w.Peran !== 'Wali Kelas') f.Wali_Kelas = 'Daftarkan dulu email ini sebagai pengguna Wali Kelas'; }
     if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
     var lama = db.get(CC.T.KELAS, id), waliLama = lama ? String(lama.Wali_Kelas || '').toLowerCase() : '';
     var v = { Nama_Kelas: nama, Tingkat: CC.u.bersih(d.Tingkat, 10), Jurusan: CC.u.bersih(d.Jurusan, 60), Wali_Kelas: wali, Aktif: d.Aktif === false ? 'TIDAK' : 'YA' };
@@ -1225,9 +1258,10 @@ CC.A['master.kelas.simpan'] = {
   }
 };
 CC.A['master.kelas.hapus'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, k = db.get(CC.T.KELAS, p.id);
     if (!k) throw CC.galat('NOT_FOUND', 'Kelas tidak ditemukan.');
+    CC.wajibKelasSendiri(ctx, k.ID_Kelas, 'Anda hanya dapat menghapus kelas yang Anda pegang.');
     if ((db.grup(CC.T.SISWA, 'Kelas')[k.ID_Kelas] || []).length) throw CC.galat('VALIDATION', 'Kelas masih memiliki siswa. Pindahkan siswa terlebih dahulu.');
     (db.grup(CC.T.MAPEL, 'ID_Kelas')[k.ID_Kelas] || []).slice().forEach(function (m) { db.remove(CC.T.MAPEL, m.ID_Kelas + '|' + m.ID_Mapel); });
     db.remove(CC.T.KELAS, k.ID_Kelas);
@@ -1237,9 +1271,10 @@ CC.A['master.kelas.hapus'] = {
   }
 };
 CC.A['master.mapel.simpan'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, d = p.data || {}, f = {};
     if (!db.get(CC.T.KELAS, d.ID_Kelas)) f.ID_Kelas = 'Kelas tidak dikenal';
+    else CC.wajibKelasSendiri(ctx, d.ID_Kelas);
     var id = String(d.ID_Mapel || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
     if (!id) f.ID_Mapel = 'Kode mapel wajib (huruf/angka, maks. 10)';
     var nama = CC.u.bersih(d.Nama_Mapel, 40); if (!nama) f.Nama_Mapel = 'Nama singkat wajib diisi';
@@ -1254,8 +1289,9 @@ CC.A['master.mapel.simpan'] = {
   }
 };
 CC.A['master.mapel.hapus'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, key = p.kelas + '|' + p.id;
+    CC.wajibKelasSendiri(ctx, p.kelas);
     if (!db.get(CC.T.MAPEL, key)) throw CC.galat('NOT_FOUND', 'Mapel tidak ditemukan.');
     var ids = {}; CC.siswaKelas(p.kelas, true).forEach(function (x) { ids[x.ID_Siswa] = 1; });
     var dipakai = db.all(CC.T.NILAI).some(function (n) { return ids[n.ID_Siswa] && n.ID_Mapel === p.id && n.Nilai !== ''; });
@@ -1266,9 +1302,11 @@ CC.A['master.mapel.hapus'] = {
   }
 };
 CC.A['master.mapel.salin'] = {
-  peran: ['SA', 'AD'], tulis: true, fn: function (ctx, p) {
+  peran: ['SA', 'AD', 'WK'], tulis: true, fn: function (ctx, p) {
     var db = CC.env.db, n = 0;
     if (!db.get(CC.T.KELAS, p.ke)) throw CC.galat('NOT_FOUND', 'Kelas tujuan tidak ditemukan.');
+    if (!db.get(CC.T.KELAS, p.dari)) throw CC.galat('NOT_FOUND', 'Kelas sumber tidak ditemukan.');
+    CC.wajibKelasSendiri(ctx, p.ke);                                          // sumber boleh kelas mana pun (hanya daftar mapel)
     (db.grup(CC.T.MAPEL, 'ID_Kelas')[p.dari] || []).slice().forEach(function (m) {
       if (db.get(CC.T.MAPEL, p.ke + '|' + m.ID_Mapel)) return;
       db.insert(CC.T.MAPEL, [{ ID_Kelas: p.ke, ID_Mapel: m.ID_Mapel, Nama_Mapel: m.Nama_Mapel, Nama_Lengkap: m.Nama_Lengkap, KKM: m.KKM, Bobot: m.Bobot, Urutan: m.Urutan }]);
@@ -1608,6 +1646,7 @@ CC.seed = function (opsi) {
     ['rina.kartika' + dom, 'Rina Kartika, S.Kom', 'Wali Kelas', '', '198903142015042002', 'Aktif'],
     ['budi.santoso' + dom, 'Budi Santoso, S.T', 'Wali Kelas', '', '198011052008011007', 'Aktif'],
     ['maria.lubis' + dom, 'Maria Lubis, S.Pd', 'Wali Kelas', '', '199002182019032011', 'Aktif'],
+    ['dewi.anggraini' + dom, 'Dewi Anggraini, S.Pd', 'Wali Kelas', '', '199406072022032009', 'Aktif'],   // wali kelas baru: belum memegang kelas
     ['hendra.pratama82@gmail.com', 'Hendra Pratama', 'Orang Tua', 'S-2026-001', '', 'Aktif'],
     ['sitiaminah.siantar@gmail.com', 'Siti Aminah', 'Orang Tua', 'S-2026-002', '', 'Nonaktif']
   ];

@@ -2,7 +2,7 @@
  * hanya penyimpanan (memori + localStorage), sesi, WhatsApp, Drive, dan PDF yang disimulasikan. */
 'use strict';
 var DemoServer = (function () {
-  var KUNCI = 'bt_demo_db_v1', tabel = {}, versi = {}, grupMemo = {}, idxMemo = {}, props = { WA_PROVIDER: 'Fonnte', WA_SENDER: '6281234567890' }, aset = {}, cadangan = [], nq = 0, rev = {};
+  var KUNCI = 'bt_demo_db_v2', tabel = {}, versi = {}, grupMemo = {}, idxMemo = {}, props = { WA_PROVIDER: 'Fonnte', WA_SENDER: '6281234567890' }, aset = {}, cadangan = [], nq = 0, rev = {};
   function buatTabel(t) { tabel[t] = []; versi[t] = 1; }
   function simpan() { try { localStorage.setItem(KUNCI, JSON.stringify({ tabel: tabel, props: props, aset: aset, cadangan: cadangan.slice(0, 3), rev: rev })); } catch (e) { } }
   function naik(t) { versi[t] = (versi[t] || 0) + 1; delete grupMemo[t]; delete idxMemo[t]; }

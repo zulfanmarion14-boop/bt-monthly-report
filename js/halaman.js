@@ -34,7 +34,15 @@ function aksiDasar(ctx, d, lain) {
   Object.keys(lain || {}).forEach(function (k) { peta[k] = lain[k]; });
   ctx.aksi(peta);
 }
-function kosongKelas(ctx) { ctx.el.innerHTML = '<div class="kartu kosong"><div class="gbr">' + ikon('users-round', 'b') + '</div><h3>Belum ada kelas</h3><p>Tambahkan kelas dan siswa di menu Data Siswa terlebih dahulu.</p></div>'; }
+function kosongKelas(ctx) {
+  var wk = Sesi.me.peran === 'WK', bisa = wk || Sesi.me.peran === 'SA' || Sesi.me.peran === 'AD';
+  var keKelas = function () { var st = hst('master', { tab: 'siswa', kelas: '' }); st.tab = 'kelas'; st.buka = wk ? 'kelas' : ''; location.hash = '#/siswa'; };
+  if (wk) { ctx.el.innerHTML = langkahAwalKelas(); ctx.aksi({ mulaiKelas: keKelas }); return; }   // wali kelas baru: langkah awal lengkap
+  ctx.el.innerHTML = '<div class="kartu kosong"><div class="gbr">' + ikon('users-round', 'b') + '</div><h3>' + (wk ? 'Anda belum memegang kelas' : 'Belum ada kelas') + '</h3><p>' +
+    (wk ? 'Buat kelas Anda sendiri, tambahkan mapel dan siswa, lalu mulai mengisi raport bulanan.' : 'Tambahkan kelas dan siswa di menu Data Siswa terlebih dahulu.') + '</p>' +
+    (bisa ? '<button class="btn biru" data-aksi="keKelas" style="margin-top:6px">' + ikon(wk ? 'plus' : 'arrow-right') + (wk ? ' Buat Kelas Pertama' : ' Buka Kelas &amp; Mapel') + '</button>' : '') + '</div>';
+  ctx.aksi({ keKelas: keKelas });
+}
 function avatarHTML(nama, kecil) { return '<span class="avatar ' + (kecil ? 'm ' : '') + warnaAvatar(nama) + '">' + esc(inisial(nama)) + '</span>'; }
 function PenyimpanOtomatis(o) {
   var antre = {}, sibuk = false, t = null, janji = Promise.resolve();
@@ -60,14 +68,7 @@ function statusSimpan(el, s, e, jam) {
   el.innerHTML = s === 'kotor' ? ikon('pencil', 'k') + ' Perubahan belum disimpan' : s === 'sibuk' ? ikon('loader-circle', 'k putar') + ' Menyimpan…'
     : s === 'galat' ? ikon('circle-alert', 'k') + ' Gagal menyimpan — ' + esc(e && e.message) : ikon('circle-check', 'k') + ' Tersimpan otomatis' + (jam ? ' · ' + esc(jam) : '');
 }
-function alasanDarurat(d) {
-  var k = 'alasan_' + d.kelas.id + '_' + d.bulan, ada = bacaSesiStore(k, '');
-  if (Sesi.me.peran !== 'SA' || ada) return Promise.resolve(ada);
-  return Modal.konfirmasi({ ikon: 'shield-alert', warna: 'oranye', judul: 'Input Darurat Superadmin', ya: 'Lanjutkan Input', yaKelas: 'emas',
-    teks: 'Input oleh Superadmin hanya untuk keadaan darurat (misalnya wali kelas berhalangan). Setiap perubahan dicatat di Log Aktivitas bersama alasannya.',
-    alasan: { label: 'Alasan input darurat', placeholder: 'Contoh: Wali kelas XII RPL cuti sakit, nilai dititipkan lewat kurikulum', min: 10 } })
-    .then(function (h) { if (!h) return ''; simpanSesiStore(k, h.alasan); return h.alasan; });
-}
+function alasanDarurat() { return Promise.resolve(''); }   // Superadmin mengisi langsung; setiap perubahan tetap tercatat di Log Aktivitas
 
 /* ============================================================ MASUK */
 function logoGoogle() { return '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>'; }
@@ -108,7 +109,7 @@ function masukDengan(aksi, payload, tombol) {
 var PORTAL = {
   wali: { judul: 'Masuk Wali Kelas', pil: 'Wali Kelas', ikon: 'graduation-cap', kaki: 'Portal Akademik Wali Kelas',
     ket: 'Masuk dengan akun Google sekolah yang sudah didaftarkan admin untuk kelas Anda.',
-    demo: [['WK', 'Wali Kelas', 'Rina Kartika · XII RPL']] },
+    demo: [['WK', 'Wali Kelas', 'Rina Kartika · XII RPL'], ['WK_BARU', 'Wali Kelas Baru', 'Dewi Anggraini · belum punya kelas']] },
   admin: { judul: 'Masuk Superadmin / Admin', pil: 'Superadmin · Admin', ikon: 'shield-check', kaki: 'Portal Administrasi Sekolah', darurat: true,
     ket: 'Khusus pengelola sistem dan tata usaha. Wali kelas masuk lewat halaman Wali Kelas.',
     demo: [['SA', 'Superadmin', 'Jhonatan Sitorus'], ['AD', 'Admin', 'Rina Damayanti']] },
@@ -117,7 +118,7 @@ var PORTAL = {
     demo: [['OT', 'Akun Google', 'Hendra Pratama'], ['OT_TAUTAN', 'Tautan WhatsApp', 'Andi Pratama']] }
 };
 var RUTE_PORTAL = { wali: 'wali', admin: 'admin', ortu: 'masuk-ortu' };
-function portalAwal() { return RUTE_PORTAL[bacaLokal('bt_portal', '')] || 'masuk'; }   // keluar/sesi habis → halaman masuk yang terakhir dipakai
+function portalAwal() { return DEMO ? 'masuk' : (RUTE_PORTAL[bacaLokal('bt_portal', '')] || 'masuk'); }   // demo: selalu ke halaman pilihan berisi semua akun demo   // keluar/sesi habis → halaman masuk yang terakhir dipakai
 function kiriLogin(conf, kaki) {
   var sek = conf.sekolah || 'SMK Bintang Timur Pematangsiantar';
   return '<section class="login-kiri"><div class="lencana">' + Shell.lambang() + '</div><h1>' + esc(sek.toUpperCase()) + '</h1><p>' + esc(conf.subjudul || 'Sistem Raport Bulanan & Perkembangan Belajar Siswa') + '</p>' +
@@ -159,9 +160,15 @@ Router.daftar('masuk', {
       var ubin = function (href, ik, judul, isi) { return '<a class="ubin-portal" href="' + href + '"><span class="ik">' + ikon(ik) + '</span><span><b>' + judul + '</b><small>' + isi + '</small></span>' + ikon('chevron-right', 'panah') + '</a>'; };
       ctx.el.innerHTML = '<div class="login">' + kiriLogin(conf, 'Portal Raport Bulanan') +
         '<section class="login-kanan"><div class="login-kartu"><div><h2>Masuk ke Raport Bulanan</h2><div class="emas"></div><p class="redup" style="margin:14px 0 0">Pilih halaman sesuai tugas Anda.</p></div>' +
+        (DEMO ? '<div class="tumpuk" style="gap:10px"><b>Akun demo — klik untuk langsung masuk</b><div class="pilih-peran">' +
+          [['WK', 'wali', 'Wali Kelas', 'Rina Kartika · XII RPL'], ['SA', 'admin', 'Superadmin', 'Jhonatan Sitorus'], ['AD', 'admin', 'Admin', 'Rina Damayanti'], ['OT_TAUTAN', 'ortu', 'Orang Tua', 'Tautan WA · Andi Pratama'], ['WK_BARU', 'wali', 'Wali Kelas Baru', 'Dewi Anggraini · belum punya kelas, coba buat kelas sendiri', 'lebar']]
+            .map(function (r) { return '<button type="button" data-aksi="demo" data-peran="' + r[0] + '" data-portal="' + r[1] + '"' + (r[4] ? ' class="' + r[4] + '"' : '') + '><b>' + r[2] + '</b><small>' + r[3] + '</small></button>'; }).join('') +
+          '</div><p class="kecil redup" style="margin:0">Data contoh tersimpan di browser ini. Di server sungguhan, Wali Kelas dan Superadmin/Admin masuk lewat halaman masing-masing:</p></div>' : '') +
         '<div class="tumpuk">' + ubin('#/wali', 'graduation-cap', 'Wali Kelas', 'Input nilai, kehadiran, catatan, terbitkan & kirim raport kelas Anda') +
         ubin('#/admin', 'shield-check', 'Superadmin / Admin', 'Data siswa, kelas & mapel, akun, pengaturan sistem') + '</div>' +
-        '<div class="info">' + ikon('message-square-text') + '<span>Orang tua? Buka tautan dari WhatsApp untuk melihat raport anak. Punya akun Google terdaftar? <a href="#/masuk-ortu">Masuk Orang Tua</a></span></div></div></section></div>';
+        '<div class="info">' + ikon('message-square-text') + '<span>Orang tua? Buka tautan dari WhatsApp untuk melihat raport anak. Punya akun Google terdaftar? <a href="#/masuk-ortu">Masuk Orang Tua</a></span></div>' +
+        '<div class="info merah" data-galat hidden>' + ikon('circle-alert') + '<span></span></div></div></section></div>';
+      ctx.aksi({ demo: function (b) { masukDengan('auth.demo', { peran: b.getAttribute('data-peran'), portal: b.getAttribute('data-portal') }, b).catch(function () { }); } });
     });
   }
 });
@@ -298,7 +305,7 @@ Router.daftar('input', {
       ctx.el.innerHTML = (hp ? '<div class="kepala"><div><h1 style="font-size:24px">Input Nilai · ' + esc(d.kelas.nama) + '</h1><div data-status class="status-simpan"></div></div><div class="aksi" style="width:auto;margin-left:auto">' + badgeKelas() + '</div></div>'
         : '<div class="kartu" style="margin-bottom:22px"><div class="baris wrap" style="gap:14px 22px"><div><h1 style="font-size:25px">Input Perkembangan Nilai</h1><div class="redup">Kelas ' + esc(d.kelas.nama) + ' · KKM: ' + kkm + '</div></div><span style="width:1px;height:44px;background:var(--garis)"></span>' +
           '<span class="pil biru-t besar">' + ikon('calendar-days') + ' ' + labelBulan(d.bulan) + '</span>' + pilStatus(d) + '<span data-status class="status-simpan"></span><span class="kanan">' + (Sesi.boot.kelas.length > 1 ? badgeKelas() : '') + '</span></div>' +
-          (bisa ? '<div class="baris wrap" style="margin-top:18px"><button class="btn" data-aksi="impor">' + ikon('file-up') + ' Import Excel</button><button class="btn biru" data-aksi="selesai">' + ikon('save') + ' Simpan &amp; Tandai Selesai</button>' + (Sesi.me.peran === 'SA' ? '<span class="pil oranye">' + ikon('shield-alert') + ' Mode darurat Superadmin</span>' : '') + '</div>' : '') + '</div>') +
+          (bisa ? '<div class="baris wrap" style="margin-top:18px"><button class="btn" data-aksi="impor">' + ikon('file-up') + ' Import Excel</button><button class="btn biru" data-aksi="selesai">' + ikon('save') + ' Simpan &amp; Tandai Selesai</button>' + '</div>' : '') + '</div>') +
         bannerKunci(d) +
         (!d.mapel.length ? '<div class="kartu kosong"><div class="gbr">' + ikon('book-open', 'b') + '</div><h3>Kelas ini belum memiliki mata pelajaran</h3><p>Admin perlu menambahkan mapel di Data Siswa → Kelas & Mapel.</p></div>'
           : '<div class="kartu" style="margin-bottom:18px;padding:20px 24px" data-progres>' + progres() + '</div>' +
@@ -324,10 +331,7 @@ Router.daftar('input', {
         var pr = ctx.el.querySelector('[data-progres]'); if (pr) pr.innerHTML = progres();
         if (hp) { var pw = ctx.el.querySelector('[data-peringatan="' + id + '"]'), bawah = d.mapel.filter(function (m) { var v = kerja[id][m.id]; return v !== undefined && v !== '' && +v < m.kkm; }); if (pw) pw.innerHTML = bawah.length ? '<div class="peringatan">' + ikon('triangle-alert') + '<span>Nilai ' + bawah.map(function (m) { return esc(m.nama); }).join(', ') + ' di bawah KKM (' + kkm + '). Disarankan remedial.</span></div>' : ''; }
       };
-      var mintaAlasan = null;
-      ctx.on('focusin', 'input[data-s]', function () { if (Sesi.me.peran === 'SA' && !alasan && !mintaAlasan) mintaAlasan = alasanDarurat(d).then(function (a) { alasan = a; mintaAlasan = null; if (!a) document.activeElement.blur(); }); });
       ctx.on('input', 'input[data-s]', function (inp) {
-        if (Sesi.me.peran === 'SA' && !alasan) { inp.value = ''; return; }
         var s = inp.getAttribute('data-s'), m = inp.getAttribute('data-m'), h = bacaNilai(inp.value), c = inp.closest('[data-sel]'), mp = d.mapel.filter(function (x) { return x.id === m; })[0];
         c.classList.remove('galat');
         if (h.salah) { c.classList.add('galat'); inp.title = h.salah; return; }
@@ -406,7 +410,6 @@ function modalImporNilai(d) {
     hasil.filter(function (x) { return !x.salah; }).forEach(function (x) { Object.keys(x.nilai).forEach(function (k) { ubah.push({ s: x.s.id, m: k, v: x.nilai[k] }); }); });
     b.classList.add('memuat');
     alasanDarurat(d).then(function (al) {
-      if (Sesi.me.peran === 'SA' && !al) { b.classList.remove('memuat'); return; }
       return T('nilai.simpan', { kelas: d.kelas.id, bulan: d.bulan, ubah: ubah, impor: true, alasan: al }, { sesudah: [['kelas.data', { kelas: d.kelas.id, bulan: d.bulan }]] }).then(function (r) {
         m.tutup(); toast('Impor berhasil', r.diubah + ' nilai diperbarui dari ' + hasil.filter(function (x) { return !x.salah; }).length + ' baris.', 'ok'); Router.muatUlang();
       });
@@ -452,7 +455,7 @@ Router.daftar('kehadiran', {
         ctx.el.querySelector('[data-chip]').innerHTML = chip();
         penyimpan.tandai(id, 1);
       };
-      var siapAlasan = function () { if (Sesi.me.peran !== 'SA' || alasan) return Promise.resolve(true); return alasanDarurat(d).then(function (a) { alasan = a; return !!a; }); };
+      var siapAlasan = function () { return Promise.resolve(true); };
       aksiDasar(ctx, d, {
         tambah: function (b) { siapAlasan().then(function (ok) { if (ok) ubah(b.getAttribute('data-s'), b.getAttribute('data-f'), 1); }); },
         kurang: function (b) { siapAlasan().then(function (ok) { if (ok) ubah(b.getAttribute('data-s'), b.getAttribute('data-f'), -1); }); },
@@ -478,7 +481,7 @@ Router.daftar('catatan', {
     if (!S.kelas) return kosongKelas(ctx);
     return ambilKelas().then(function (d) {
       if (ctx.basi()) return;
-      var st = hst('catatan', { sel: null, q: '' }), bisa = !terkunci(d) && Sesi.me.peran === 'WK';
+      var st = hst('catatan', { sel: null, q: '' }), bisa = !terkunci(d) && (Sesi.me.peran === 'WK' || Sesi.me.peran === 'SA');
       var teks = {}; d.rows.forEach(function (r) { teks[r.id] = r.catatan; });
       var cur = d.rows.filter(function (r) { return r.id === st.sel; })[0] || d.rows.filter(function (r) { return !r.catatan; })[0] || d.rows[0];
       var hitung = function () { var n = d.rows.filter(function (r) { return String(teks[r.id] || '').trim(); }).length; return '<span class="pil hijau besar">' + ikon('circle-check') + ' ' + n + ' Terisi</span><span class="pil oranye besar">' + ikon('clock') + ' ' + (d.rows.length - n) + ' Belum</span>'; };

@@ -127,15 +127,15 @@ Router.daftar('wa', {
       var sudah = d.rows.filter(function (r) { return r.kirim && r.kirim.status === 'Terkirim'; }).length;
       var antre = d.rows.filter(function (r) { return r.kirim && (r.kirim.status === 'Antre' || r.kirim.status === 'Proses'); }).length;
       var belumKirim = valid.filter(function (r) { return !r.kirim || ['Terkirim', 'Antre', 'Proses'].indexOf(r.kirim.status) < 0; });
-      var contoh = d.rows[0];
+      var contoh = d.rows[0], tpl = d.tpl || { teks: b.wa.template, kelas: false }, bisaTpl = adm || me.peran === 'WK';
       var isiTpl = function (r) {
         var v = { ortu: r.ortu || 'Orang Tua ' + r.nama, nama: r.nama, nis: r.nis, kelas: d.kelas.nama, periode: labelBulan(d.bulan), bulan: namaBulan(d.bulan), rata: fmt1(r.rata), sekolah: b.sekolah.nama,
           catatan_singkat: r.catatan ? 'Catatan wali kelas: "' + (r.catatan.length > 110 ? r.catatan.slice(0, 109) + '…' : r.catatan) + '"' : '', tautan: '\u0000' };
-        return esc(String(b.wa.template).replace(/\{(\w+)\}/g, function (m0, k) { return v[k] === undefined ? m0 : v[k]; })).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace('\u0000', '<u style="color:var(--biru)">[tautan]</u>');
+        return esc(String(tpl.teks).replace(/\{(\w+)\}/g, function (m0, k) { return v[k] === undefined ? m0 : v[k]; })).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace('\u0000', '<u style="color:var(--biru)">[tautan]</u>');
       };
       ctx.el.innerHTML = '<div class="kepala"><div><h1>Notifikasi WhatsApp Orang Tua</h1><p>Kirim pemberitahuan raport bulanan siswa secara langsung ke nomor WhatsApp orang tua/wali.</p></div><div class="aksi">' + badgeKelas() + '</div></div>' +
         (b.wa.aktif ? '' : '<div class="info oranye" style="margin-bottom:18px">' + ikon('triangle-alert') + '<span>Saklar notifikasi WhatsApp sedang dimatikan di Pengaturan Sistem. Pesan hanya dikirim lewat email cadangan bila tersedia.</span></div>') +
-        '<div class="dua-kolom sama"><div class="kartu"><div class="kartu-h"><span class="ik-kotak hijau">' + ikon('message-square-text') + '</span><div><h2>Pratinjau Pesan WhatsApp</h2><p>Template otomatis per siswa (Contoh: ' + esc(contoh ? contoh.nama : '-') + ')</p></div><div class="aksi"><span class="pil hijau">Template Aktif</span>' + (adm ? '<button class="btn kecil" data-aksi="template">' + ikon('pencil', 'k') + ' Ubah</button>' : '') + '</div></div>' +
+        '<div class="dua-kolom sama"><div class="kartu"><div class="kartu-h"><span class="ik-kotak hijau">' + ikon('message-square-text') + '</span><div><h2>Pratinjau Pesan WhatsApp</h2><p>Template otomatis per siswa (Contoh: ' + esc(contoh ? contoh.nama : '-') + ')</p></div><div class="aksi"><span class="pil ' + (tpl.kelas ? 'biru' : 'hijau') + '" title="' + (tpl.kelas ? 'Template khusus kelas ' + esc(d.kelas.nama) : 'Template yang sama untuk semua kelas') + '">' + (tpl.kelas ? 'Template Kelas' : 'Template Sekolah') + '</span>' + (bisaTpl ? '<button class="btn kecil" data-aksi="template">' + ikon('pencil', 'k') + ' Ubah</button>' : '') + '</div></div>' +
         '<div class="wa-pratinjau"><div class="wa-pengirim"><span class="avatar">BT</span><div><b>' + esc(b.sekolah.nama.replace(/\s+Pematangsiantar$/i, '')) + '</b><small>Akun Resmi Sekolah</small></div></div>' +
         (contoh ? '<div class="gelembung">' + isiTpl(contoh) + '<div class="jam">' + new Date().toTimeString().slice(0, 5) + ' ' + ikon('check-check') + '</div></div>' : '<p class="redup">Belum ada siswa.</p>') + '</div></div>' +
         '<div class="kartu"><div class="kartu-h"><span class="ik-kotak">' + ikon('users') + '</span><div><h2>Ringkasan Penerima</h2><p>Kelas ' + esc(d.kelas.nama) + ' • Periode ' + labelBulan(d.bulan) + '</p></div></div>' +
@@ -176,9 +176,18 @@ Router.daftar('wa', {
           T('wa.ulang', r.kirim ? { id: r.kirim.id } : { kelas: d.kelas.id, bulan: d.bulan, s: r.id }, { sesudah: [['kelas.data', pk()]] }).then(function () { toast('Dikirim ulang', r.nama, 'ok', 2500); Router.muatUlang(); }, function (e) { btn.classList.remove('memuat'); tampilGalat(e); }); },
         cek: function (btn) { btn.classList.add('memuat'); T('wa.cek', { kelas: d.kelas.id }, { sesudah: [['kelas.data', pk()]] }).then(function (r) { toast('Cek nomor selesai', r.terdaftar + ' terdaftar, ' + r.tidak + ' tidak terdaftar, ' + r.kosong + ' kosong/tidak valid.', 'ok', 6000); Router.muatUlang(); }, function (e) { btn.classList.remove('memuat'); tampilGalat(e); }); },
         template: function () {
-          Modal.form({ judul: 'Template Pesan WhatsApp', ikon: 'message-square-text', lebar: true, sub: 'Dipakai untuk semua kelas', simpan: 'Simpan Template',
-            medan: [{ k: 'template', label: 'Isi pesan', tipe: 'textarea', nilai: b.wa.template, penuh: true, wajib: true, bantu: 'Penanda: {ortu} {nama} {nis} {kelas} {periode} {bulan} {rata} {catatan_singkat} {tautan} {sekolah}. Teks di antara *bintang* tampil tebal di WhatsApp.' }],
-            kirim: function (v) { return T('wa.template.simpan', { template: v.template }).then(function () { b.wa.template = v.template; simpanSesiStore('boot_' + Sesi.uid, b); }); },
+          var medan = [{ k: 'template', label: 'Isi pesan', tipe: 'textarea', nilai: tpl.teks, penuh: true, wajib: true, bantu: 'Penanda: {ortu} {nama} {nis} {kelas} {periode} {bulan} {rata} {catatan_singkat} {tautan} {sekolah}. Teks di antara *bintang* tampil tebal di WhatsApp.' }];
+          if (adm) medan.unshift({ k: 'untuk', label: 'Berlaku untuk', tipe: 'select', penuh: true, nilai: tpl.kelas ? 'kelas' : 'sekolah', opsi: [['kelas', 'Kelas ' + d.kelas.nama + ' saja'], ['sekolah', 'Semua kelas (template sekolah)']] });
+          if (tpl.kelas) medan.push({ k: 'pakaiSekolah', label: 'Hapus template kelas ini dan pakai template sekolah', tipe: 'cek', penuh: true });
+          Modal.form({ judul: 'Template Pesan WhatsApp', ikon: 'message-square-text', lebar: true, simpan: 'Simpan Template',
+            sub: adm ? 'Template kelas menggantikan template sekolah hanya untuk kelas itu' : 'Khusus kelas ' + d.kelas.nama + ' · kelas lain tidak terpengaruh',
+            medan: medan,
+            kirim: function (v) {
+              var kelasSaja = !adm || v.untuk === 'kelas', bd = { template: v.template };
+              if (kelasSaja || v.pakaiSekolah) bd.kelas = d.kelas.id;
+              if (v.pakaiSekolah) bd.pakaiSekolah = true;
+              return T('wa.template.simpan', bd, { sesudah: [['kelas.data', pk()]] }).then(function () { if (adm && !kelasSaja && !v.pakaiSekolah) { b.wa.template = v.template; simpanSesiStore('boot_' + Sesi.uid, b); } });
+            },
             selesai: function () { toast('Template disimpan', '', 'ok'); Router.muatUlang(); } });
         }
       });
@@ -188,27 +197,10 @@ Router.daftar('wa', {
 
 /* ============================================================ DATA SISWA / MASTER DATA */
 Router.daftar('siswa', {
-  judul: 'Data Siswa', muat: function (q) { return Sesi.me && Sesi.me.peran !== 'WK' ? [['master.data', {}]] : muatKelas(q); }, render: function (ctx) {
-    if (Sesi.me.peran === 'WK') return siswaWali(ctx);
+  judul: 'Data Siswa', muat: function () { return [['master.data', {}]]; }, render: function (ctx) {
     return Q('master.data', {}).then(function (m) { if (!ctx.basi()) masterData(ctx, m); });
   }
 });
-function siswaWali(ctx) {
-  if (!S.kelas) return kosongKelas(ctx);
-  return ambilKelas().then(function (d) {
-    if (ctx.basi()) return;
-    ctx.el.innerHTML = '<div class="kepala"><div><h1>Data Siswa – ' + esc(d.kelas.nama) + '</h1><p>Daftar siswa dan kontak orang tua kelas Anda. Perubahan data dilakukan oleh Admin.</p></div><div class="aksi">' + badgeKelas() + '</div></div><div class="kartu">' +
-      Tabel(ctx, { id: 'sw', baris: d.rows, kartu: true, satuan: 'siswa', cari: function (r) { return r.nama + ' ' + r.nis + ' ' + r.ortu; },
-        kolom: [
-          { k: 'nama', label: 'Nama Siswa', kc: 'k-judul', render: function (r) { return '<span class="baris">' + avatarHTML(r.nama, true) + '<b style="font-weight:600">' + esc(r.nama) + '</b></span>'; } },
-          { k: 'nis', label: 'NIS', lbl: 'NIS' }, { k: 'jk', label: 'L/P', lbl: 'JK' }, { k: 'ortu', label: 'Orang Tua', lbl: 'Orang tua' },
-          { k: 'wa', label: 'No. WA', lbl: 'WA', render: function (r) { return r.wa ? esc(r.wa) : '<span class="redup">-</span>'; } },
-          { k: 'statusWa', label: 'Status WA', kc: 'k-kanan', render: function (r) { return r.optout ? '<span class="pil">Opt-out</span>' : r.waValid ? '<span class="pil hijau titik">' + (r.statusWa === 'Terdaftar' ? 'Terdaftar' : 'Valid') + '</span>' : '<span class="pil merah titik">Tidak valid</span>'; } },
-          { k: 'aksi', label: 'Tautan Orang Tua', urut: false, kc: 'k-penuh', render: function (r) { return '<button class="btn kecil" data-aksi="tautan" data-s="' + r.id + '">' + ikon('link', 'k') + ' Tautan raport</button>'; } }],
-        ekspor: { nama: 'Data_Siswa_' + d.kelas.nama.replace(/\s+/g, '_'), judul: 'Data Siswa ' + d.kelas.nama, kolom: [{ label: 'NIS', nilai: function (r) { return r.nis; } }, { label: 'NISN', nilai: function (r) { return r.nisn; } }, { label: 'Nama', nilai: function (r) { return r.nama; } }, { label: 'JK', nilai: function (r) { return r.jk; } }, { label: 'Orang Tua', nilai: function (r) { return r.ortu; } }, { label: 'Status WA', nilai: function (r) { return r.waValid ? 'Valid' : 'Tidak valid'; } }] } }) + '</div>';
-    aksiDasar(ctx, d, { tautan: function (b) { tautanOrtu(b.getAttribute('data-s'), T('siswa.tautan', { s: b.getAttribute('data-s') })); } });
-  });
-}
 function tautanOrtu(id, janji) {
   janji.then(function (r) {
     var url = /^https?:/.test(r.url) ? r.url : Cetak.basisUrl() + '/' + r.url.replace(/^\//, '');
@@ -220,11 +212,17 @@ function tautanOrtu(id, janji) {
 }
 var PERAN_PIL = { SA: ['navy', 'Superadmin'], AD: ['biru-t', 'Admin'], WK: ['hijau', 'Wali Kelas'], OT: ['oranye', 'Orang Tua'] };
 function masterData(ctx, m) {
-  var st = hst('master', { tab: 'siswa', kelas: '' }), adm = Sesi.me.peran === 'SA';
+  var st = hst('master', { tab: 'siswa', kelas: '' }), adm = Sesi.me.peran === 'SA', wk = !!m.wk;
   var kelasNama = {}; m.kelas.forEach(function (k) { kelasNama[k.id] = k.nama; });
-  var tabs = [['siswa', 'Siswa'], ['kelas', 'Kelas & Mapel'], ['pengguna', 'Pengguna'], ['ta', 'Tahun Ajaran']];
-  var h = '<div class="kepala"><div><h1>Master Data</h1><p>Kelola data siswa, kelas &amp; mata pelajaran, akun pengguna, dan tahun ajaran sekolah.</p></div><div class="aksi"><span class="pil biru-t besar">' + ikon('calendar-check') + ' Tahun Ajaran ' + esc(m.ta.ta) + '</span></div></div>' +
-    '<div class="seg" style="margin-bottom:22px">' + tabs.map(function (t) { return '<button data-aksi="tab" data-t="' + t[0] + '" class="' + (st.tab === t[0] ? 'aktif' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  var tabs = wk ? [['siswa', 'Siswa'], ['kelas', 'Kelas & Mapel']] : [['siswa', 'Siswa'], ['kelas', 'Kelas & Mapel'], ['pengguna', 'Pengguna'], ['ta', 'Tahun Ajaran']];
+  if (tabs.every(function (t) { return t[0] !== st.tab; })) st.tab = 'siswa';
+  var baru = wk && !m.kelas.length; if (baru) st.tab = 'kelas';             // wali kelas baru: mulai dari membuat kelas
+  var aktifS = m.siswa.filter(function (x) { return x.status === 'Aktif'; }), waOk = aktifS.filter(function (x) { return x.wa && x.statusWa !== 'Tidak Terdaftar'; }).length;
+  var ringkas = [['school', 'biru', m.kelas.length, wk ? 'Kelas Saya' : 'Kelas'], ['users', 'hijau', aktifS.length, 'Siswa Aktif'],
+    ['message-square-text', waOk === aktifS.length ? 'hijau' : 'oranye', waOk + '<small>/' + aktifS.length + '</small>', 'No. WA Ortu Terisi'], ['book-open', 'ungu', m.mapel.length, 'Mapel']];
+  var h = '<div class="kepala"><div><h1>' + (wk ? 'Data Siswa &amp; Kelas Saya' : 'Master Data') + '</h1><p>' + (wk ? 'Kelola siswa, nomor WhatsApp orang tua, kelas, dan mata pelajaran untuk kelas yang Anda pegang.' : 'Kelola data siswa, kelas &amp; mata pelajaran, akun pengguna, dan tahun ajaran sekolah.') + '</p></div><div class="aksi"><span class="pil biru-t besar">' + ikon('calendar-check') + ' Tahun Ajaran ' + esc(m.ta.ta) + '</span></div></div>' +
+    (baru ? '' : '<div class="ringkas-data">' + ringkas.map(function (r) { return '<div class="rd"><span class="ik-kotak ' + r[1] + '">' + ikon(r[0]) + '</span><span><b>' + r[2] + '</b><small>' + r[3] + '</small></span></div>'; }).join('') + '</div>' +
+    '<div class="seg" style="margin-bottom:22px">' + tabs.map(function (t) { return '<button data-aksi="tab" data-t="' + t[0] + '" class="' + (st.tab === t[0] ? 'aktif' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>');
   var aksi = { tab: function (b) { st.tab = b.getAttribute('data-t'); Router.tampilkan({ diam: true }); } };
   var segar = function (pesan) { if (pesan) toast(pesan, '', 'ok', 2500); Router.muatUlang(); };
   if (st.tab === 'siswa') {
@@ -246,7 +244,7 @@ function masterData(ctx, m) {
           { k: 'Nama_Orang_Tua', label: 'Nama orang tua/wali', nilai: r && r.ortu }, { k: 'No_WA_Ortu', label: 'No. WhatsApp orang tua', tipe: 'tel', nilai: r && r.wa, bantu: 'Contoh 0812xxxxxxx — disimpan sebagai 62xxxx. Mengganti nomor akan mereset tautan orang tua.' },
           { k: 'Email_Ortu', label: 'Email orang tua (cadangan)', tipe: 'email', nilai: r && r.email }, { k: 'Status_Aktif', label: 'Status', tipe: 'select', nilai: r ? r.status : 'Aktif', opsi: [['Aktif', 'Aktif'], ['Pindah', 'Pindah'], ['Lulus', 'Lulus']] },
           { k: 'OptOut', label: 'Orang tua berhenti menerima WA (opt-out)', tipe: 'cek', nilai: r && r.optout, penuh: true }],
-        kirim: function (v) { v.ID_Siswa = r ? r.id : ''; v.OptOut = v.OptOut ? 'YA' : ''; return T('master.siswa.simpan', { data: v }, { sesudah: [['master.data', {}]] }); },
+        kirim: function (v) { v.ID_Siswa = r ? r.id : ''; v.OptOut = v.OptOut ? 'YA' : ''; return T('master.siswa.simpan', { data: v }, { sesudah: [['master.data', {}]] }).then(function (x) { Data.tandaiBasi('kelas.data'); return x; }); },
         selesai: function () { segar(r ? 'Data siswa diperbarui' : 'Siswa ditambahkan'); } });
     };
     var cari = function (id) { return m.siswa.filter(function (x) { return x.id === id; })[0]; };
@@ -259,8 +257,9 @@ function masterData(ctx, m) {
   } else if (st.tab === 'kelas') {
     var kSel = m.kelas.filter(function (k) { return k.id === st.kelas; })[0] || m.kelas[0];
     var mapel = kSel ? m.mapel.filter(function (x) { return x.kelas === kSel.id; }).sort(function (a, b) { return (+a.urutan || 99) - (+b.urutan || 99); }) : [];
-    h += '<div class="dua-kolom kiri-kecil"><div class="kartu"><div class="kartu-h"><h2>Daftar Kelas</h2><div class="aksi"><button class="btn kecil biru" data-aksi="tambahKelas">' + ikon('plus', 'k') + ' Tambah Kelas</button></div></div><div class="kelas-list">' +
-      (m.kelas.length ? m.kelas.map(function (k) { return '<div class="kelas-baris' + (kSel && k.id === kSel.id ? ' aktif' : '') + '" data-aksi="pilihK" data-k="' + esc(k.id) + '" role="button" tabindex="0"><span><b>' + esc(k.nama) + '</b>' + (k.aktif ? '' : ' <span class="pil">nonaktif</span>') + '<br><small class="redup">' + esc(k.waliNama || 'Belum ada wali kelas') + ' · ' + k.jumlah + ' siswa</small></span><span class="baris" style="gap:2px"><button class="btn ikon teks" data-aksi="ubahKelas" data-k="' + esc(k.id) + '" title="Ubah">' + ikon('pencil') + '</button><button class="btn ikon teks" style="color:var(--merah)" data-aksi="hapusKelas" data-k="' + esc(k.id) + '" title="Hapus">' + ikon('trash-2') + '</button></span></div>'; }).join('') : '<p class="redup">Belum ada kelas.</p>') + '</div></div>' +
+    if (wk && !m.kelas.length) h += langkahAwalKelas();
+    else h += '<div class="dua-kolom kiri-kecil"><div class="kartu"><div class="kartu-h"><h2>Daftar Kelas</h2><div class="aksi"><button class="btn kecil biru" data-aksi="tambahKelas">' + ikon('plus', 'k') + ' Tambah Kelas</button></div></div><div class="kelas-list">' +
+      (m.kelas.length ? m.kelas.map(function (k) { return '<div class="kelas-baris' + (kSel && k.id === kSel.id ? ' aktif' : '') + '" data-aksi="pilihK" data-k="' + esc(k.id) + '" role="button" tabindex="0"><span><b>' + esc(k.nama) + '</b>' + (k.aktif ? '' : ' <span class="pil">nonaktif</span>') + '<br><small class="redup">' + esc(k.waliNama || 'Belum ada wali kelas') + ' · ' + k.jumlah + ' siswa</small></span><span class="baris" style="gap:2px"><button class="btn ikon teks" data-aksi="ubahKelas" data-k="' + esc(k.id) + '" title="Ubah">' + ikon('pencil') + '</button><button class="btn ikon teks" style="color:var(--merah)" data-aksi="hapusKelas" data-k="' + esc(k.id) + '" title="Hapus">' + ikon('trash-2') + '</button></span></div>'; }).join('') : '<p class="redup">Belum ada kelas.</p>') + '</div>' + (wk ? '<p class="kecil redup" style="margin:12px 2px 0">' + ikon('info', 'k') + ' Kelas yang Anda buat otomatis menjadi kelas Anda. Mengganti wali kelas dilakukan Superadmin/Admin.</p>' : '') + '</div>' +
       '<div class="kartu">' + (kSel ? '<div class="kartu-h"><span class="ik-kotak">' + ikon('book-open') + '</span><div><h2>Mata Pelajaran – ' + esc(kSel.nama) + '</h2><p>KKM per mapel dan bobot rata-rata (bobot 1 = rata-rata biasa)</p></div><div class="aksi"><button class="btn kecil" data-aksi="salinMapel">' + ikon('copy', 'k') + ' Salin dari kelas</button><button class="btn kecil biru" data-aksi="tambahMapel">' + ikon('plus', 'k') + ' Tambah Mapel</button></div></div>' +
         Tabel(ctx, { id: 'mp', baris: mapel, kartu: true, cari: false, satuan: 'mapel', alat: false, kolom: [
           { k: 'id', label: 'Kode', lbl: 'Kode', render: function (r) { return '<code>' + esc(r.id) + '</code>'; } }, { k: 'nama', label: 'Nama Singkat', kc: 'k-judul' }, { k: 'lengkap', label: 'Nama Lengkap (di raport)', lbl: 'Raport' },
@@ -269,9 +268,9 @@ function masterData(ctx, m) {
           kosong: 'Belum ada mata pelajaran. Tambahkan mapel atau salin dari kelas lain.' }) : '<div class="kosong"><p>Tambahkan kelas terlebih dahulu.</p></div>') + '</div></div>';
     var wali = m.pengguna.filter(function (u) { return u.peran === 'WK' && u.status === 'Aktif'; });
     var formKelas = function (k) {
-      Modal.form({ judul: k ? 'Ubah Kelas' : 'Tambah Kelas', ikon: 'users-round', medan: [{ k: 'Nama_Kelas', label: 'Nama kelas', wajib: true, nilai: k && k.nama, bantu: 'Contoh: XII RPL', attr: k ? ' readonly' : '' }, { k: 'Tingkat', label: 'Tingkat', tipe: 'select', nilai: k && k.tingkat, opsi: [['X', 'X'], ['XI', 'XI'], ['XII', 'XII'], ['XIII', 'XIII']] },
-        { k: 'Jurusan', label: 'Jurusan', nilai: k && k.jurusan, penuh: true }, { k: 'Wali_Kelas', label: 'Wali kelas', tipe: 'select', penuh: true, nilai: k && k.wali, opsi: [['', '— Belum ditentukan —']].concat(wali.map(function (u) { return [u.email, u.nama + ' (' + u.email + ')']; })), bantu: 'Daftarkan dulu akun wali kelas di tab Pengguna.' },
-        { k: 'Aktif', label: 'Kelas aktif', tipe: 'cek', nilai: k ? k.aktif : true, penuh: true }],
+      Modal.form({ judul: k ? 'Ubah Kelas' : 'Tambah Kelas', ikon: 'users-round', sub: wk && !k ? 'Anda otomatis menjadi wali kelas ini' : '', medan: [{ k: 'Nama_Kelas', label: 'Nama kelas', wajib: true, nilai: k && k.nama, bantu: 'Contoh: XII RPL', attr: k ? ' readonly' : '' }, { k: 'Tingkat', label: 'Tingkat', tipe: 'select', nilai: k && k.tingkat, opsi: [['X', 'X'], ['XI', 'XI'], ['XII', 'XII'], ['XIII', 'XIII']] },
+        { k: 'Jurusan', label: 'Jurusan', nilai: k && k.jurusan, penuh: true }].concat(wk ? [] : [{ k: 'Wali_Kelas', label: 'Wali kelas', tipe: 'select', penuh: true, nilai: k && k.wali, opsi: [['', '— Belum ditentukan —']].concat(wali.map(function (u) { return [u.email, u.nama + ' (' + u.email + ')']; })), bantu: 'Daftarkan dulu akun wali kelas di tab Pengguna.' }]).concat([
+        { k: 'Aktif', label: 'Kelas aktif', tipe: 'cek', nilai: k ? k.aktif : true, penuh: true }]),
         kirim: function (v) { v.ID_Kelas = k ? k.id : ''; return T('master.kelas.simpan', { data: v }, { sesudah: [['master.data', {}]] }); }, selesai: function (r) { st.kelas = r.id; Sesi.muatBoot().then(function () { Shell.siap = false; segar(k ? 'Kelas diperbarui' : 'Kelas ditambahkan'); }); } });
     };
     var formMapel = function (x) {
@@ -287,7 +286,7 @@ function masterData(ctx, m) {
     aksi.tambahMapel = function () { formMapel(null); };
     aksi.ubahMapel = function (b) { formMapel(mapel.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0]); };
     aksi.hapusMapel = function (b) { var id = b.getAttribute('data-id'); Modal.konfirmasi({ ikon: 'trash-2', warna: 'merah', judul: 'Hapus mapel ' + id + '?', yaKelas: 'bahaya', ya: 'Ya, Hapus', teks: 'Mapel yang sudah memiliki nilai tidak dapat dihapus.' }).then(function (hh) { if (hh) T('master.mapel.hapus', { kelas: kSel.id, id: id }, { sesudah: [['master.data', {}]] }).then(function () { segar('Mapel dihapus'); }, tampilGalat); }); };
-    aksi.salinMapel = function () { Modal.form({ judul: 'Salin mapel', ikon: 'copy', sub: 'Ke kelas ' + kSel.nama, medan: [{ k: 'dari', label: 'Salin dari kelas', tipe: 'select', penuh: true, opsi: m.kelas.filter(function (k) { return k.id !== kSel.id; }).map(function (k) { return [k.id, k.nama]; }) }], simpan: 'Salin', kirim: function (v) { return T('master.mapel.salin', { dari: v.dari, ke: kSel.id }, { sesudah: [['master.data', {}]] }); }, selesai: function (r) { segar(r.disalin + ' mapel disalin'); } }); };
+    aksi.salinMapel = function () { Modal.form({ judul: 'Salin mapel', ikon: 'copy', sub: 'Ke kelas ' + kSel.nama, medan: [{ k: 'dari', label: 'Salin dari kelas', tipe: 'select', penuh: true, opsi: (m.sumberMapel || []).filter(function (k) { return k.id !== kSel.id; }).map(function (k) { return [k.id, k.nama + ' · ' + k.mapel + ' mapel']; }), bantu: 'Mapel yang sudah ada di kelas tujuan tidak ditimpa. KKM & bobot ikut tersalin.' }], simpan: 'Salin', kirim: function (v) { return T('master.mapel.salin', { dari: v.dari, ke: kSel.id }, { sesudah: [['master.data', {}]] }); }, selesai: function (r) { segar(r.disalin + ' mapel disalin'); } }); };
   } else if (st.tab === 'pengguna') {
     var bolehUbah = function (u) { return adm || (u.peran !== 'SA' && u.peran !== 'AD'); };
     h += '<div class="kartu">' + Tabel(ctx, { id: 'pg', baris: m.pengguna, kartu: true, satuan: 'pengguna', placeholder: 'Cari nama atau email Google…', cari: function (r) { return r.nama + ' ' + r.email; },
@@ -321,8 +320,21 @@ function masterData(ctx, m) {
         .then(function () { return Sesi.muatBoot(); }).then(function () { S.bulan = Sesi.boot.periode.aktif; Shell.siap = false; segar('Tahun ajaran disimpan'); }, function (e2) { b.classList.remove('memuat'); tandaiSalah(f, e2.fields); tampilGalat(e2); });
     });
   }
+  if (st.tab === 'kelas') aksi.mulaiKelas = function () { aksi.tambahKelas(); };
   ctx.el.innerHTML = h;
   ctx.aksi(aksi);
+  if (st.buka === 'kelas' && st.tab === 'kelas' && aksi.tambahKelas) { st.buka = ''; setTimeout(aksi.tambahKelas, 60); }
+}
+/* Langkah awal wali kelas yang belum memegang kelas: buat kelas → mapel → siswa → mulai input. */
+function langkahAwalKelas(ringkas) {
+  var langkah = [['school', 'Buat kelas', 'Beri nama kelas, misalnya X TKJ. Anda otomatis menjadi wali kelasnya.'],
+    ['book-open', 'Tambah mata pelajaran', 'Isi sendiri atau salin dari kelas lain lengkap dengan KKM & bobot.'],
+    ['users', 'Masukkan siswa', 'Tambah satu per satu atau Import Excel, termasuk nomor WhatsApp orang tua.'],
+    ['file-pen-line', 'Mulai mengisi', 'Input nilai, kehadiran, catatan, lalu terbitkan & kirim raport.']];
+  return '<div class="kartu mulai-kelas"><div class="mk-kepala"><span class="ik-kotak biru besar">' + ikon('sparkles') + '</span><div><h2>Selamat datang, ' + esc(Sesi.me.nama || 'Wali Kelas') + '!</h2>' +
+    '<p>Anda belum memegang kelas. Siapkan kelas Anda dalam empat langkah — semuanya bisa Anda lakukan sendiri.</p></div></div>' +
+    '<ol class="mk-langkah">' + langkah.map(function (l, i) { return '<li class="' + (i === 0 ? 'aktif' : '') + '"><span class="mk-no">' + (i + 1) + '</span><span class="ik">' + ikon(l[0]) + '</span><b>' + l[1] + '</b><small>' + l[2] + '</small></li>'; }).join('') + '</ol>' +
+    '<div class="baris wrap"><button class="btn biru besar" data-aksi="mulaiKelas">' + ikon('plus') + ' Buat Kelas Pertama</button><span class="kecil redup">Sudah ditunjuk sebagai wali oleh admin? Muat ulang halaman ini.</span></div></div>';
 }
 function formPengguna(u, m, adm, segar) {
   var opsiPeran = (adm ? [['SA', 'Superadmin'], ['AD', 'Admin']] : []).concat([['WK', 'Wali Kelas'], ['OT', 'Orang Tua']]);
