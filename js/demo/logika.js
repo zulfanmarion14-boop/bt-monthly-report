@@ -112,10 +112,11 @@ CC.SETELAN_BAWAAN = {
   PREDIKAT: ['A:86,B+:81,B:76,C+:71,C:66,D:0', 'Batas bawah predikat nilai'],
   KATEGORI: ['Sangat Baik:86,Baik:76,Cukup:66,Perlu Bimbingan:0', 'Kategori rata-rata raport'],
   WA_AKTIF: ['YA', 'Saklar utama notifikasi WhatsApp (YA/TIDAK)'],
-  WA_TEMPLATE: ['Yth. Bapak/Ibu {ortu}, raport bulanan {nama} ({kelas}) periode {periode} sudah terbit. Rata-rata: *{rata}*. {catatan_singkat}\nLihat detail: {tautan}\n— {sekolah}', 'Template pesan WA raport'],
+  WA_TEMPLATE: ['Yth. Bapak/Ibu {ortu}, raport bulanan {nama} ({kelas}) periode {periode} sudah terbit. Rata-rata: *{rata}*. {peringkat} {catatan_singkat}\nLihat detail: {tautan}\n— {sekolah}', 'Template pesan WA raport'],
   WA_BATCH: ['20', 'Jumlah pesan per putaran antrean'],
   WA_JEDA: ['3-8', 'Jeda acak antarpesan (detik) di sisi Fonnte'],
   EMAIL_CADANGAN: ['YA', 'Kirim email bila nomor WA tidak tersedia (YA/TIDAK)'],
+  PERINGKAT_ORTU: ['YA', 'Tampilkan peringkat kelas di raport PDF, portal & pesan orang tua (YA/TIDAK). Wali kelas selalu melihatnya'],
   SARAN_CATATAN: ['Pertahankan semangat belajar|Tingkatkan kehadiran|Perlu pendampingan di rumah|Aktif dalam diskusi kelas|Perlu meningkatkan ketelitian|Tingkatkan kedisiplinan', 'Saran cepat catatan wali kelas, dipisah |'],
   RAPOR_ENGINE: ['html', 'Mesin PDF raport: html (bawaan) atau docs (template Google Docs)'],
   DOC_TEMPLATE_ID: ['', 'ID Google Docs template raport (opsional)'],
@@ -150,6 +151,9 @@ CC.SLIP_BAWAAN = [
   '[-]',
   '[LR][B]Rata-rata||{{RATA}}',
   '[LR]Kategori||{{KATEGORI}}',
+  '{{?PERINGKAT}}',
+  '[LR]Peringkat||{{PERINGKAT}}',
+  '{{/PERINGKAT}}',
   '[LR]Kehadiran||{{HADIR}}%',
   '[LR]Sakit/Izin/Alpa||{{S}}/{{I}}/{{A}}',
   '{{?TERBIT}}',
@@ -343,6 +347,28 @@ CC.rataNilai = function (nilai, mapel) {   // rata-rata berbobot dari mapel yang
 };
 
 /* ============================================================ RBAC */
+/* Peringkat kelas: rata-rata berbobot; nilai sama = peringkat sama (1, 2, 2, 4); hanya siswa aktif bernilai lengkap. */
+CC.hitungPeringkat = function (daftar) {
+  var ok = daftar.filter(function (d) { return d.lengkap && d.rata !== null && d.rata !== undefined; }), out = {};
+  ok.forEach(function (d) { out[d.id] = { ke: 1 + ok.filter(function (e) { return e.rata > d.rata; }).length, dari: ok.length }; });
+  return out;
+};
+/* Peringkat satu kelas-bulan. Raport TERBIT memakai peringkat beku di Snapshot (pk/pd) agar tidak berubah. */
+CC.peringkatKelas = function (kelas, bulan) {
+  var db = CC.env.db, mapel = CC.mapelKelas(kelas), daftar = [], beku = {}, adaBeku = false;
+  CC.siswaKelas(kelas).forEach(function (x) {
+    var ab = db.get(CC.T.ABSEN, x.ID_Siswa + '|' + bulan), sn = ab && ab.Status_Terbit === 'Terbit' ? CC.u.json(ab.Snapshot, null) : null;
+    if (sn && sn.pk !== undefined) { beku[x.ID_Siswa] = sn.pk ? { ke: sn.pk, dari: sn.pd } : null; adaBeku = true; return; }
+    var nb = sn && sn.n ? sn.n : (CC.nilaiPerBulan(x.ID_Siswa)[bulan] || {});
+    daftar.push({ id: x.ID_Siswa, rata: sn ? sn.r : CC.rataNilai(nb, mapel),
+      lengkap: mapel.length > 0 && mapel.every(function (m) { return nb[m.id] !== undefined && nb[m.id] !== ''; }) });
+  });
+  var hasil = adaBeku ? {} : CC.hitungPeringkat(daftar);
+  Object.keys(beku).forEach(function (k) { hasil[k] = beku[k]; });
+  return hasil;
+};
+CC.teksPeringkat = function (p) { return p && p.ke ? p.ke + ' dari ' + p.dari + ' siswa' : ''; };
+
 /* Template WA: per kelas (Pengaturan WA_TEMPLATE__<ID_Kelas>) bila ada, selain itu template sekolah. */
 CC.templateWA = function (kelas, s) {
   s = s || CC.setelan(); var t = s['WA_TEMPLATE__' + kelas];
@@ -603,12 +629,20 @@ CC.dataKelas = function (ctx, kelas, bulan) {
       kirim: ln ? { id: ln.ID, status: ln.Status_Kirim, waktu: String(ln.Waktu_Kirim || ln.Waktu_Antre || ''), kanal: ln.Kanal, respon: CC.u.potong(ln.Respon, 120) } : null
     };
   });
+  var beku = {}, adaBeku = false;                                           // peringkat: beku saat terbit, selain itu dihitung langsung
+  rows.forEach(function (r) {
+    if (!r.terbit) return;
+    var sn = CC.u.json((db.get(CC.T.ABSEN, r.id + '|' + bulan) || {}).Snapshot, null);
+    if (sn && sn.pk !== undefined) { beku[r.id] = sn.pk ? { ke: sn.pk, dari: sn.pd } : null; adaBeku = true; }
+  });
+  var hitung = adaBeku ? {} : CC.hitungPeringkat(rows);
+  rows.forEach(function (r) { var pk = r.id in beku ? beku[r.id] : hitung[r.id]; r.peringkat = pk ? pk.ke : null; r.dariPeringkat = pk ? pk.dari : null; });
   var grafik = bulanTA.map(function (b) { var a = perBulanKelas[b]; return { bulan: b, nilai: a && a.length ? CC.u.rata(a) : null }; })
     .filter(function (g) { return g.nilai !== null || g.bulan === bulan; });
   var P = db.get(CC.T.TERBIT, kelas + '|' + bulan);
   var rataArr = rows.filter(function (r) { return r.rata !== null; }).map(function (r) { return r.rata; });
   var out = {
-    kelas: K, bulan: bulan, ta: ta, mapel: mapel, rows: rows, grafik: grafik, hariEfektif: heDefault, tpl: CC.templateWA(kelas, s),
+    kelas: K, bulan: bulan, ta: ta, mapel: mapel, rows: rows, grafik: grafik, hariEfektif: heDefault, tpl: CC.templateWA(kelas, s), peringkatOrtu: s.PERINGKAT_ORTU !== 'TIDAK',
     tanggal: CC.tanggalTerbit(bulan, s),
     status: {
       status: P ? String(P.Status || 'Draf') : 'Draf', waktu: P ? String(P.Waktu_Terbit || '') : '', oleh: P ? String(P.Diterbitkan_Oleh || '') : '',
@@ -758,6 +792,7 @@ CC.modelRaport = function (idSiswa, bulan) {
   if (snap) { S = snap.s; I = snap.i; A = snap.a; he = snap.he || he; }
   var rata = snap ? snap.r : CC.rataNilai(nb, mapel);
   var kode = terbit ? String(ab.Kode_Verifikasi || '') : '';
+  var pk = snap && snap.pk !== undefined ? (snap.pk ? { ke: snap.pk, dari: snap.pd } : null) : (CC.peringkatKelas(x.Kelas, bulan)[idSiswa] || null);
   return {
     sekolah: { nama: s.NAMA_SEKOLAH, yayasan: s.YAYASAN, alamat: s.ALAMAT, telepon: s.TELEPON, kota: s.KOTA, kepsek: s.KEPALA_SEKOLAH, nipKepsek: s.NIP_KEPSEK },
     siswa: { id: x.ID_Siswa, nama: x.Nama, nis: String(x.NIS || ''), nisn: String(x.NISN || ''), ortu: x.Nama_Orang_Tua || '' },
@@ -767,7 +802,7 @@ CC.modelRaport = function (idSiswa, bulan) {
       var v = nb[m.id]; v = v === undefined ? null : v;
       return { no: i + 1, id: m.id, nama: m.lengkap, singkat: m.nama, nilai: v, predikat: v === null ? '-' : CC.labelAmbang(v, pred), kkm: m.kkm };
     }),
-    rata: rata, kategori: CC.labelAmbang(rata, kat),
+    rata: rata, kategori: CC.labelAmbang(rata, kat), peringkat: pk, tampilPeringkat: s.PERINGKAT_ORTU !== 'TIDAK' && !!pk,
     absen: { s: S, i: I, a: A, he: he, hadir: he ? Math.round(Math.max(0, he - S - I - A) / he * 100) : null },
     catatan: snap && snap.c !== undefined ? snap.c : (ab ? String(ab.Catatan_Wali_Kelas || '') : ''),
     terbit: terbit, kode: kode, url: kode ? CC.urlVerifikasi(kode) : '',
@@ -793,7 +828,7 @@ CC.A['raport.terbit'] = {
     var now = CC.u.waktu();
     d.rows.forEach(function (r) {
       var kode = CC.buatKode(r.id, bulan, r.rata);
-      var snap = { r: r.rata, n: r.nilai, s: r.s, i: r.i, a: r.a, he: r.he, c: r.catatan };
+      var snap = { r: r.rata, n: r.nilai, s: r.s, i: r.i, a: r.a, he: r.he, c: r.catatan, pk: r.peringkat, pd: r.dariPeringkat };   // peringkat ikut beku
       CC.upsertAbsen(r.id, bulan, { Status_Terbit: 'Terbit', Kode_Verifikasi: kode, Snapshot: JSON.stringify(snap), File_PDF: '', Hash_PDF: '',
         Sakit: r.s, Izin: r.i, Alpa: r.a, Hari_Efektif: r.he }, r.he);
     });
@@ -917,7 +952,7 @@ CC.A['ortu.data'] = {
     return {
       anak: anak, siswa: m.siswa, kelas: K.nama, wali: K.waliNama, arsip: arsip.slice().reverse(), tren: tren,
       detail: { bulan: bulan, periode: m.periode, rata: m.rata, kategori: m.kategori, delta: idx > 0 && arsip[idx - 1].rata !== null && m.rata !== null ? CC.u.bulat1(m.rata - arsip[idx - 1].rata) : null,
-        sebelum: idx > 0 ? arsip[idx - 1].label : '', mapel: m.mapel, absen: m.absen, catatan: m.catatan, kode: m.kode, kkm: +s.KKM_DEFAULT || 75 }
+        sebelum: idx > 0 ? arsip[idx - 1].label : '', peringkat: m.tampilPeringkat ? m.peringkat : null, mapel: m.mapel, absen: m.absen, catatan: m.catatan, kode: m.kode, kkm: +s.KKM_DEFAULT || 75 }
     };
   }
 };
@@ -937,15 +972,16 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
 
 CC.isiTemplate = function (tpl, v) {
-  return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) { return v[k] === undefined || v[k] === null ? '' : String(v[k]); });
+  return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) { return v[k] === undefined || v[k] === null ? '' : String(v[k]); }).replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n');
 };
-CC.varPesan = function (siswa, kelasNama, bulan, rata, catatan, s) {
+CC.varPesan = function (siswa, kelasNama, bulan, rata, catatan, s, peringkat) {
   var c = String(catatan || '').replace(/\s+/g, ' ').trim();
   return {
     ortu: siswa.Nama_Orang_Tua || 'Orang Tua ' + siswa.Nama, nama: siswa.Nama, nis: siswa.NIS, kelas: kelasNama,
     periode: CC.u.labelBulan(bulan), bulan: CC.u.namaBulan(bulan), rata: CC.u.fmt1(rata),
     catatan_singkat: c ? 'Catatan wali kelas: "' + CC.u.potong(c, 110) + '"' : '',
-    tautan: CC.tautanOrtu(siswa.Token_Akses), sekolah: s.NAMA_SEKOLAH
+    tautan: CC.tautanOrtu(siswa.Token_Akses), sekolah: s.NAMA_SEKOLAH,
+    peringkat: s.PERINGKAT_ORTU !== 'TIDAK' && peringkat && peringkat.ke ? 'Peringkat kelas: *' + peringkat.ke + '* dari ' + peringkat.dari + ' siswa.' : ''
   };
 };
 
@@ -957,7 +993,7 @@ CC.A['wa.kirim'] = {
     var waOn = s.WA_AKTIF === 'YA', emOn = s.EMAIL_CADANGAN === 'YA';
     if (!waOn && !emOn) throw CC.galat('VALIDATION', 'Notifikasi WhatsApp dan email sedang dimatikan di pengaturan.');
     var K = CC.kelasInfo(kelas), pilih = p.siswa && p.siswa.length ? p.siswa : null, now = CC.u.waktu();
-    var n = { antre: 0, lewati: 0, sudah: 0 }, tpl = CC.templateWA(kelas, s).teks;
+    var n = { antre: 0, lewati: 0, sudah: 0 }, tpl = CC.templateWA(kelas, s).teks, pkMap = CC.peringkatKelas(kelas, bulan);
     CC.siswaKelas(kelas).forEach(function (x) {
       if (pilih && pilih.indexOf(x.ID_Siswa) < 0) return;
       var id = 'N-' + x.ID_Siswa + '-' + bulan, ada = db.get(CC.T.LOGN, id);
@@ -969,7 +1005,7 @@ CC.A['wa.kirim'] = {
       else if (waOn && CC.u.hpValid(hp) && x.Status_WA !== 'Tidak Terdaftar') { kanal = 'WA'; tujuan = hp; }
       else if (emOn && CC.u.emailValid(x.Email_Ortu)) { kanal = 'EMAIL'; tujuan = String(x.Email_Ortu).trim(); }
       else { status = 'Dilewati'; respon = hp ? 'Nomor WA tidak valid/tidak terdaftar' : 'Nomor WA kosong'; kanal = 'WA'; tujuan = hp; }
-      var pesan = CC.isiTemplate(tpl, CC.varPesan(x, K.nama, bulan, snap.r, snap.c, s));
+      var pesan = CC.isiTemplate(tpl, CC.varPesan(x, K.nama, bulan, snap.r, snap.c, s, pkMap[x.ID_Siswa]));
       var row = { ID: id, ID_Siswa: x.ID_Siswa, Nama_Siswa: x.Nama, ID_Kelas: kelas, Bulan: bulan, Kanal: kanal, Tujuan: tujuan, Pesan: pesan,
         Status_Kirim: status, Percobaan: 0, Respon: respon, Waktu_Antre: now, Waktu_Kirim: status === 'Dilewati' ? now : '', Oleh: ctx.user.email };
       if (ada) db.update(CC.T.LOGN, id, row); else db.insert(CC.T.LOGN, [row]);
@@ -1427,7 +1463,7 @@ CC.A['sistem.info'] = {
     var s = CC.setelan(), db = CC.env.db, nama = {};
     db.all(CC.T.KELAS).forEach(function (k) { nama[k.ID_Kelas] = k.Nama_Kelas; });
     var identitas = {};
-    ['NAMA_SEKOLAH', 'SUBJUDUL', 'YAYASAN', 'ALAMAT', 'TELEPON', 'KOTA', 'KEPALA_SEKOLAH', 'NIP_KEPSEK', 'APP_URL', 'TANGGAL_TERBIT', 'PREDIKAT', 'KATEGORI', 'SARAN_CATATAN']
+    ['NAMA_SEKOLAH', 'SUBJUDUL', 'YAYASAN', 'ALAMAT', 'TELEPON', 'KOTA', 'KEPALA_SEKOLAH', 'NIP_KEPSEK', 'APP_URL', 'TANGGAL_TERBIT', 'PREDIKAT', 'KATEGORI', 'SARAN_CATATAN', 'PERINGKAT_ORTU']
       .forEach(function (k) { identitas[k] = s[k]; });
     return {
       wa: CC.env.rahasia.info(),
@@ -1479,6 +1515,7 @@ CC.A['sistem.identitas.simpan'] = {
     var d = p.data || {}, set = {}, f = {};
     ['NAMA_SEKOLAH', 'SUBJUDUL', 'YAYASAN', 'ALAMAT', 'TELEPON', 'KOTA', 'KEPALA_SEKOLAH', 'NIP_KEPSEK', 'TANGGAL_TERBIT', 'PREDIKAT', 'KATEGORI', 'SARAN_CATATAN']
       .forEach(function (k) { if (d[k] !== undefined) set[k] = CC.u.bersih(d[k], 600); });
+    if (d.PERINGKAT_ORTU !== undefined) set.PERINGKAT_ORTU = d.PERINGKAT_ORTU === true || d.PERINGKAT_ORTU === 'YA' ? 'YA' : 'TIDAK';
     if (d.APP_URL !== undefined) {
       var url = CC.u.bersih(d.APP_URL, 300).replace(/[#?].*$/, '').replace(/\/+$/, '');
       if (url && !/^https:\/\/[^\s]+$/.test(url)) f.APP_URL = 'Alamat harus diawali https://'; else set.APP_URL = url;

@@ -213,13 +213,25 @@ Router.daftar('v', {
 });
 
 /* ============================================================ DASHBOARD */
+/* Peringkat: medali untuk 3 besar, angka biasa sisanya, "–" bila nilai belum lengkap. */
+function chipPeringkat(p) { return !p ? '<span class="redup">–</span>' : '<span class="pk-chip' + (p <= 3 ? ' pk' + p : '') + '">' + p + '</span>'; }
+function kartuPeringkat(d) {
+  var bisa = Sesi.me.peran === 'WK' || Sesi.me.peran === 'SA';
+  var top = d.rows.filter(function (r) { return r.peringkat; }).sort(function (a, b) { return a.peringkat - b.peringkat || String(a.nama).localeCompare(b.nama); }).slice(0, 5);
+  var dari = top.length ? top[0].dariPeringkat : 0;
+  return '<div class="kartu kartu-pk"><div class="kartu-h"><span class="ik-kotak emas">' + ikon('trophy') + '</span><div><h3>Peringkat Kelas</h3><p>' + (dari ? '5 besar dari ' + dari + ' siswa bernilai lengkap' : labelBulan(d.bulan)) + '</p></div>' +
+    (bisa ? '<div class="aksi"><button class="btn kecil" data-aksi="leger">' + ikon('sheet', 'k') + ' Cetak Leger</button></div>' : '') + '</div>' +
+    (top.length ? '<ol class="pk-daftar">' + top.map(function (r) { return '<li><button data-aksi="pilihPk" data-s="' + esc(r.id) + '">' + chipPeringkat(r.peringkat) + '<span class="nm">' + esc(r.nama) + '</span><b>' + fmt1(r.rata) + '</b></button></li>'; }).join('') + '</ol>'
+      : '<p class="redup" style="margin:0">Peringkat muncul setelah nilai semua mapel seorang siswa lengkap.</p>') +
+    (d.peringkatOrtu === false ? '<p class="kecil redup" style="margin:10px 0 0">' + ikon('eye-off', 'k') + ' Tidak ditampilkan ke orang tua (Pengaturan Sistem → Identitas Sekolah).</p>' : '') + '</div>';
+}
 function panelLaporan(d, r) {
   if (!r) return '<div class="kartu kosong"><p>Belum ada siswa.</p></div>';
   return '<div class="kartu-h"><span class="ik-kotak">' + ikon('file-text') + '</span><h2 style="text-transform:uppercase;font-size:21px;line-height:1.3">Laporan Perkembangan Belajar Siswa</h2></div>' +
     '<div class="lap-detail"><span>Nama</span><span>:</span><b style="font-weight:500">' + esc(r.nama) + '</b><span>Kelas</span><span>:</span><span>' + esc(d.kelas.nama) + '</span><span>Periode</span><span>:</span><span>' + labelBulan(d.bulan) + '</span></div>' +
     '<div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:54px">No</th><th>Mata Pelajaran</th><th class="num">Nilai</th></tr></thead><tbody>' +
     d.mapel.map(function (m, i) { var v = r.nilai[m.id]; return '<tr><td>' + (i + 1) + '</td><td title="' + esc(m.lengkap) + '">' + esc(m.nama) + '</td><td class="num" style="' + (v !== undefined && v < m.kkm ? 'color:var(--merah);font-weight:700' : '') + '">' + (v === undefined ? '<span class="redup">–</span>' : fmtR(v)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-    '<div class="rata-kotak">Rata-rata : ' + fmt1(r.rata) + '</div>' +
+    '<div class="rata-kotak">Rata-rata : ' + fmt1(r.rata) + (r.peringkat ? '<small class="pk-sub">Peringkat ' + r.peringkat + ' dari ' + r.dariPeringkat + ' siswa</small>' : '') + '</div>' +
     '<button class="btn utama blok besar" data-aksi="cetak">' + ikon('printer') + ' Cetak Raport</button>' +
     '<div class="baris" style="justify-content:center;margin-top:10px"><button class="btn teks kecil" data-aksi="slip">' + ikon('receipt', 'k') + ' Slip thermal</button>' + (r.terbit ? '<button class="btn teks kecil" data-aksi="unduh">' + ikon('file-down', 'k') + ' Unduh PDF</button>' : '') + '</div>';
 }
@@ -243,12 +255,13 @@ Router.daftar('dashboard', {
             { k: 'nama', label: 'Nama Siswa', kc: 'k-judul' },
             { k: 'nis', label: 'NIS', lbl: 'NIS' },
             { k: 'rata', label: 'Rata-rata', cls: 'num', lbl: 'Rata-rata', render: function (r) { return fmt1(r.rata); } },
+            { k: 'peringkat', label: 'Peringkat', cls: 'num', lbl: 'Peringkat', nilai: function (r) { return r.peringkat || 1e4; }, render: function (r) { return chipPeringkat(r.peringkat); } },
             { k: 'hadir', label: 'Kehadiran', cls: 'num', lbl: 'Kehadiran', render: function (r) { return r.hadir === null ? '-' : r.hadir + '%'; } },
             { k: 'lengkap', label: 'Status', kc: 'k-kanan', nilai: function (r) { return r.lengkap ? 1 : 0; }, render: function (r) { return r.lengkap ? '<span class="pil hijau">' + ikon('circle-check') + ' Terisi</span>' : '<span class="pil oranye">Belum</span>'; } }
           ],
           ekspor: { nama: 'Daftar_Siswa_' + d.kelas.nama.replace(/\s+/g, '_') + '_' + d.bulan, judul: 'Daftar Siswa ' + d.kelas.nama + ' — ' + labelBulan(d.bulan),
             kolom: [{ label: 'No', nilai: function (r, i) { return i + 1; } }, { label: 'Nama Siswa', nilai: function (r) { return r.nama; } }, { label: 'NIS', nilai: function (r) { return r.nis; } },
-              { label: 'Rata-rata', nilai: function (r) { return r.rata; } }, { label: 'Kehadiran (%)', nilai: function (r) { return r.hadir; } }, { label: 'Status', nilai: function (r) { return r.lengkap ? 'Terisi' : 'Belum'; } }] } });
+              { label: 'Rata-rata', nilai: function (r) { return r.rata; } }, { label: 'Peringkat', nilai: function (r) { return r.peringkat || ''; } }, { label: 'Kehadiran (%)', nilai: function (r) { return r.hadir; } }, { label: 'Status', nilai: function (r) { return r.lengkap ? 'Terisi' : 'Belum'; } }] } });
       var semua = d.semuaKelas ? '<div class="kartu"><div class="kartu-h"><span class="ik-kotak ungu">' + ikon('layers') + '</span><div><h3>Progres Semua Kelas</h3><p>' + labelBulan(d.bulan) + '</p></div></div><div class="kelas-list">' +
         d.semuaKelas.map(function (k) { var p = k.jumlah ? Math.round(k.terisi / k.jumlah * 100) : 0; return '<button class="kelas-baris' + (k.id === S.kelas ? ' aktif' : '') + '" data-aksi="pilihKelas" data-k="' + esc(k.id) + '"><span><b>' + esc(k.nama) + '</b> <small class="redup">' + esc(k.wali || 'tanpa wali') + '</small></span><span>' + (k.status === 'Terbit' ? '<span class="pil navy">' + ikon('lock') + ' Terbit</span>' : '<span class="kecil tebal">' + k.terisi + '/' + k.jumlah + '</span>') + '</span><span class="bar"><i class="' + (p === 100 ? '' : p >= 50 ? 'kuning' : 'merah') + '" style="width:' + p + '%"></i></span></button>'; }).join('') + '</div></div>' : '';
       ctx.el.innerHTML = '<div class="dua-kolom"><div class="tumpuk r">' +
@@ -257,10 +270,12 @@ Router.daftar('dashboard', {
         '<div class="kartu"><div class="kartu-h"><span class="ik-kotak">' + ikon('trending-up') + '</span><div><h2>Perkembangan Akademik Kelas</h2><p>Rata-rata nilai bulanan kelas ' + esc(d.kelas.nama) + '</p></div></div>' +
         (d.grafik.some(function (g) { return g.nilai !== null; }) ? grafikGaris(d.grafik.map(function (g) { return { label: namaBulan(g.bulan), nilai: g.nilai }; }), { id: 'dash' }) : '<div class="kosong" style="padding:24px"><p>Grafik tampil setelah ada nilai.</p></div>') + '</div>' +
         '<div class="kartu"><div class="kartu-h"><span style="color:var(--biru)">' + ikon('users-round', 'b') + '</span><h2>Daftar Siswa – ' + esc(d.kelas.nama) + '</h2>' + pilStatus(d) + (kosong ? '' : '<div class="aksi">' + tombolEkspor('siswa') + '</div>') + '</div>' + tabel + '</div></div>' +
-        '<div class="tumpuk r"><div class="kartu" data-laporan>' + panelLaporan(d, sel) + '</div>' +
+        '<div class="tumpuk r"><div class="kartu" data-laporan>' + panelLaporan(d, sel) + '</div>' + kartuPeringkat(d) +
         '<div class="panel-wa"><span class="ik">' + ikon('message-square-text', 'b') + '</span><div><h3>Notifikasi Orang Tua</h3><p>Kirim pemberitahuan raport bulanan ke orang tua/wali siswa melalui WhatsApp.</p><div class="baris" style="justify-content:flex-end"><a class="btn wa btn-hp-blok" href="#/wa">' + ikon('send') + ' Kirim Notifikasi</a></div></div></div>' + semua + '</div></div>';
       aksiDasar(ctx, d, {
         ke: function (b) { location.hash = '#/' + b.getAttribute('data-ke'); },
+        leger: function () { Leger.buka(d); },
+        pilihPk: function (b) { var r = d.rows.filter(function (x) { return x.id === b.getAttribute('data-s'); })[0]; if (!r) return; st.sel = r.id; ctx.el.querySelector('[data-laporan]').innerHTML = panelLaporan(d, r); },
         pilihKelas: function (b) { S.set('kelas', b.getAttribute('data-k')); },
         cetak: function () { var r = d.rows.filter(function (x) { return x.id === (st.sel || (sel && sel.id)); })[0] || sel; Cetak.raport([Cetak.model(d, r)]); },
         slip: function () { var r = d.rows.filter(function (x) { return x.id === (st.sel || (sel && sel.id)); })[0] || sel; Slip.dialog(Cetak.model(d, r)); },
@@ -557,6 +572,7 @@ Router.daftar('ortu', {
       var tren = (o.tren || []).map(function (t) { return { label: namaBulan(t.bulan), nilai: t.rata }; });
       ctx.el.innerHTML = '<div class="ortu">' + kepala + '<div class="ortu-isi">' +
         '<div class="kartu"><div class="baris antara"><span class="redup">Rata-rata ' + esc(dt.periode) + '</span><span class="pil biru">' + esc(o.kelas) + '</span></div><div class="baris antara wrap" style="margin-top:6px"><span class="rata-besar">' + fmt1(dt.rata) + '</span>' +
+        (dt.peringkat ? '<span class="pil emas-t">' + ikon('trophy') + ' Peringkat ' + dt.peringkat.ke + ' dari ' + dt.peringkat.dari + '</span>' : '') +
         (dt.delta !== null ? '<span class="pil ' + (dt.delta >= 0 ? 'hijau' : 'merah') + '">' + ikon(dt.delta >= 0 ? 'trending-up' : 'trending-down') + ' ' + (dt.delta >= 0 ? '+' : '') + fmt1(dt.delta) + ' dari ' + esc(String(dt.sebelum).split(' ')[0]) + '</span>' : '<span class="pil">' + esc(dt.kategori) + '</span>') + '</div></div>' +
         (tren.length > 1 ? '<div class="kartu"><div class="baris antara"><div><h3 style="font-size:20px">Tren Nilai Bulanan</h3><small class="redup">Perkembangan ' + esc(tren[0].label) + ' – ' + esc(dt.periode) + '</small></div><span style="color:var(--biru)">' + ikon('trending-up') + '</span></div>' + grafikGaris(tren, { id: 'ortu', ringkas: true, gelapAkhir: true, tebalAkhir: true, lebar: 420, tinggi: 200 }) + '</div>' : '') +
         '<div class="kartu"><div class="baris antara" style="margin-bottom:16px"><h3 style="font-size:20px">Nilai Mata Pelajaran</h3><small class="redup">KKM: ' + (dt.mapel[0] ? dt.mapel[0].kkm : dt.kkm) + '</small></div><div class="bar-mapel">' +

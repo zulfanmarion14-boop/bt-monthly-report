@@ -35,6 +35,7 @@ Router.daftar('raport', {
           : '<button class="btn biru" data-aksi="terbit"' + (n ? '' : ' disabled') + '>' + ikon('upload') + ' Terbitkan Raport</button>') +
         '<button class="btn utama" data-aksi="massal"' + (n ? '' : ' disabled') + '>' + ikon('printer') + ' Cetak Massal (' + n + ')</button>' +
         '<button class="btn" data-aksi="slip">' + ikon('receipt') + ' Slip Thermal</button>' +
+        (me.peran === 'WK' || me.peran === 'SA' ? '<button class="btn" data-aksi="leger"' + (n ? '' : ' disabled') + '>' + ikon('sheet') + ' Cetak Leger</button>' : '') +
         (kunci ? '<button class="btn" data-aksi="arsipPdf">' + ikon('cloud-upload') + ' Arsip PDF ke Drive</button><a class="btn wa" href="#/wa">' + ikon('send') + ' Kirim WA</a>' : '') +
         (!kunci && adm && d.stat.belum ? '<button class="btn teks" data-aksi="izin">' + ikon('shield-check') + (d.status.izinKosong ? ' Izin terbit tidak lengkap: aktif' : ' Izinkan terbit tidak lengkap') + '</button>' : '');
       var r = d.rows[st.idx];
@@ -58,6 +59,7 @@ Router.daftar('raport', {
       ctx.nanti(skala); window.addEventListener('resize', skala); ctx.pergi(function () { window.removeEventListener('resize', skala); });
       ctx.on('change', '[data-pilih-siswa]', function (s) { tampil(+s.value); });
       aksiDasar(ctx, d, {
+        leger: function () { Leger.buka(d); },
         tab: function (b) { st.tab = b.getAttribute('data-t'); Router.tampilkan(); },
         pratinjau: function () { var p = ctx.el.querySelector('[data-pratinjau]'); if (p) p.scrollIntoView({ behavior: 'smooth' }); },
         geser: function (b) { tampil(st.idx + +b.getAttribute('data-n')); },
@@ -130,7 +132,8 @@ Router.daftar('wa', {
       var contoh = d.rows[0], tpl = d.tpl || { teks: b.wa.template, kelas: false }, bisaTpl = adm || me.peran === 'WK';
       var isiTpl = function (r) {
         var v = { ortu: r.ortu || 'Orang Tua ' + r.nama, nama: r.nama, nis: r.nis, kelas: d.kelas.nama, periode: labelBulan(d.bulan), bulan: namaBulan(d.bulan), rata: fmt1(r.rata), sekolah: b.sekolah.nama,
-          catatan_singkat: r.catatan ? 'Catatan wali kelas: "' + (r.catatan.length > 110 ? r.catatan.slice(0, 109) + '…' : r.catatan) + '"' : '', tautan: '\u0000' };
+          catatan_singkat: r.catatan ? 'Catatan wali kelas: "' + (r.catatan.length > 110 ? r.catatan.slice(0, 109) + '…' : r.catatan) + '"' : '', tautan: '\u0000',
+          peringkat: d.peringkatOrtu !== false && r.peringkat ? 'Peringkat kelas: *' + r.peringkat + '* dari ' + r.dariPeringkat + ' siswa.' : '' };
         return esc(String(tpl.teks).replace(/\{(\w+)\}/g, function (m0, k) { return v[k] === undefined ? m0 : v[k]; })).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace('\u0000', '<u style="color:var(--biru)">[tautan]</u>');
       };
       ctx.el.innerHTML = '<div class="kepala"><div><h1>Notifikasi WhatsApp Orang Tua</h1><p>Kirim pemberitahuan raport bulanan siswa secara langsung ke nomor WhatsApp orang tua/wali.</p></div><div class="aksi">' + badgeKelas() + '</div></div>' +
@@ -176,7 +179,7 @@ Router.daftar('wa', {
           T('wa.ulang', r.kirim ? { id: r.kirim.id } : { kelas: d.kelas.id, bulan: d.bulan, s: r.id }, { sesudah: [['kelas.data', pk()]] }).then(function () { toast('Dikirim ulang', r.nama, 'ok', 2500); Router.muatUlang(); }, function (e) { btn.classList.remove('memuat'); tampilGalat(e); }); },
         cek: function (btn) { btn.classList.add('memuat'); T('wa.cek', { kelas: d.kelas.id }, { sesudah: [['kelas.data', pk()]] }).then(function (r) { toast('Cek nomor selesai', r.terdaftar + ' terdaftar, ' + r.tidak + ' tidak terdaftar, ' + r.kosong + ' kosong/tidak valid.', 'ok', 6000); Router.muatUlang(); }, function (e) { btn.classList.remove('memuat'); tampilGalat(e); }); },
         template: function () {
-          var medan = [{ k: 'template', label: 'Isi pesan', tipe: 'textarea', nilai: tpl.teks, penuh: true, wajib: true, bantu: 'Penanda: {ortu} {nama} {nis} {kelas} {periode} {bulan} {rata} {catatan_singkat} {tautan} {sekolah}. Teks di antara *bintang* tampil tebal di WhatsApp.' }];
+          var medan = [{ k: 'template', label: 'Isi pesan', tipe: 'textarea', nilai: tpl.teks, penuh: true, wajib: true, bantu: 'Penanda: {ortu} {nama} {nis} {kelas} {periode} {bulan} {rata} {peringkat} {catatan_singkat} {tautan} {sekolah}. Teks di antara *bintang* tampil tebal di WhatsApp.' }];
           if (adm) medan.unshift({ k: 'untuk', label: 'Berlaku untuk', tipe: 'select', penuh: true, nilai: tpl.kelas ? 'kelas' : 'sekolah', opsi: [['kelas', 'Kelas ' + d.kelas.nama + ' saja'], ['sekolah', 'Semua kelas (template sekolah)']] });
           if (tpl.kelas) medan.push({ k: 'pakaiSekolah', label: 'Hapus template kelas ini dan pakai template sekolah', tipe: 'cek', penuh: true });
           Modal.form({ judul: 'Template Pesan WhatsApp', ikon: 'message-square-text', lebar: true, simpan: 'Simpan Template',
@@ -424,7 +427,8 @@ Router.daftar('sistem', {
           '<form data-f="id" class="tumpuk"><div class="grid-form">' + f2('NAMA_SEKOLAH', 'Nama sekolah', true) + f2('YAYASAN', 'Yayasan') + f2('SUBJUDUL', 'Subjudul aplikasi') + f2('ALAMAT', 'Alamat', true) + f2('TELEPON', 'Telepon') + f2('KOTA', 'Kota (tanggal tanda tangan)') +
           f2('KEPALA_SEKOLAH', 'Nama kepala sekolah') + f2('NIP_KEPSEK', 'NIP kepala sekolah') + f2('TANGGAL_TERBIT', 'Tanggal di raport', false, '"akhir" = akhir bulan, atau angka 1–31') +
           '<div class="medan penuh" data-medan="APP_URL"><label class="lbl">Alamat aplikasi (frontend)</label><div class="baris"><input class="input" name="APP_URL" value="' + esc(idn.APP_URL) + '" placeholder="https://username.github.io/bt-monthly-report"><button type="button" class="btn" data-aksi="pakaiUrl" data-u="' + esc(aplUrl) + '">Pakai alamat ini</button></div><span class="bantu">Wajib diisi agar tautan WhatsApp orang tua & QR verifikasi mengarah ke situs Anda.</span><span class="salah-t" hidden></span></div>' +
-          f2('PREDIKAT', 'Batas predikat', false, 'Format A:86,B+:81,B:76,…') + f2('KATEGORI', 'Kategori rata-rata', false, 'Format Sangat Baik:86,Baik:76,…') + f2('SARAN_CATATAN', 'Saran cepat catatan', true, 'Pisahkan dengan tanda |') + '</div>' +
+          f2('PREDIKAT', 'Batas predikat', false, 'Format A:86,B+:81,B:76,…') + f2('KATEGORI', 'Kategori rata-rata', false, 'Format Sangat Baik:86,Baik:76,…') + f2('SARAN_CATATAN', 'Saran cepat catatan', true, 'Pisahkan dengan tanda |') +
+          '<div class="medan penuh"><label class="saklar"><input type="checkbox" name="PERINGKAT_ORTU"' + (idn.PERINGKAT_ORTU !== 'TIDAK' ? ' checked' : '') + '> Tampilkan peringkat kelas di raport PDF, portal &amp; pesan WhatsApp orang tua</label><span class="bantu">Wali kelas &amp; Superadmin selalu melihat peringkat di Dashboard dan Leger. Raport yang sudah terbit tetap memakai peringkat saat diterbitkan.</span></div></div>' +
           '<div class="grid-form"><div><label class="lbl">Logo sekolah</label><div class="baris"><span class="gbr-aset" data-pv="logo">' + (info.logo && Cetak.aset.logo ? '<img src="' + Cetak.aset.logo + '" alt="">' : ikon('image', 'b')) + '</span><span class="tumpuk" style="gap:8px"><label class="btn kecil">' + ikon('upload', 'k') + ' Pilih gambar<input type="file" accept="image/png,image/jpeg" data-gbr="logo" hidden></label>' + (info.logo ? '<button type="button" class="btn kecil teks" data-aksi="hapusGbr" data-j="logo">Hapus logo</button>' : '') + '</span></div></div>' +
           '<div><label class="lbl">Tanda tangan kepala sekolah</label><div class="baris"><span class="gbr-aset" data-pv="ttd">' + (info.ttd && Cetak.aset.ttd ? '<img src="' + Cetak.aset.ttd + '" alt="">' : ikon('signature', 'b')) + '</span><span class="tumpuk" style="gap:8px"><label class="btn kecil">' + ikon('upload', 'k') + ' Pilih gambar<input type="file" accept="image/png,image/jpeg" data-gbr="ttd" hidden></label><small class="redup">PNG latar transparan. Hanya tampil pada raport terbit.</small></span></div></div></div>' +
           '<div class="baris"><button class="btn biru kanan">' + ikon('save') + ' Simpan Identitas</button></div></form>');
@@ -434,7 +438,7 @@ Router.daftar('sistem', {
         aksi.pakaiUrl = function (b) { ctx.el.querySelector('[name=APP_URL]').value = b.getAttribute('data-u'); };
         aksi.hapusGbr = function (b) { gbr[b.getAttribute('data-j')] = ''; ctx.el.querySelector('[data-pv="' + b.getAttribute('data-j') + '"]').innerHTML = ikon('image', 'b'); };
         ctx.on('submit', '[data-f="id"]', function (f, e) {
-          e.preventDefault(); var data = {}; $$('input[name]', f).forEach(function (i) { data[i.name] = i.value; });
+          e.preventDefault(); var data = {}; $$('input[name]', f).forEach(function (i) { data[i.name] = i.type === 'checkbox' ? i.checked : i.value; });
           var p = { data: data }; if (gbr.logo !== undefined) p.logo = gbr.logo; if (gbr.ttd !== undefined) p.ttd = gbr.ttd;
           var b = f.querySelector('button.biru'); b.classList.add('memuat');
           T('sistem.identitas.simpan', p).then(function () { return Sesi.muatBoot(); }).then(function () { Cetak.aset = { logo: '', ttd: '' }; Data.tandaiBasi('sekolah.aset'); Shell.siap = false; segar('Identitas sekolah disimpan'); }, function (er) { b.classList.remove('memuat'); tandaiSalah(f, er.fields); tampilGalat(er); });
