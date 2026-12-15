@@ -152,7 +152,7 @@ var Pop = {
 /* ============================================================ KLIEN API */
 var BACA = {};
 function aksiBaca(d) { d.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.config auth.boot notif.inapp kelas.data master.data raport.arsip raport.verifikasi ortu.data sekolah.aset sistem.info sistem.backup.list sistem.log');
+aksiBaca('auth.config tampilan.aset auth.boot notif.inapp kelas.data master.data raport.arsip raport.verifikasi ortu.data sekolah.aset sistem.info sistem.backup.list sistem.log');
 var TULIS_DIAM = { 'notif.kuras': 1, 'siswa.tautan': 1, 'raport.unduh': 1, 'sistem.wa.uji': 1, 'sistem.template.pindai': 1, 'sistem.migrasi.pindai': 1 };
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
@@ -287,6 +287,7 @@ var Sesi = {
   bootTersimpan: function () { return bacaSesiStore('boot_' + this.uid, null); },
   terapkanBoot: function (b) {
     this.boot = b; this.me = b.me; simpanSesiStore('boot_' + this.uid, b);
+    if (b.tampilan && Tema.dariServer(b.tampilan)) Shell.siap = false;
     var st = bacaSesiStore('st_' + this.uid, {});
     S.kelas = st.kelas && b.kelas.some(function (k) { return k.id === st.kelas; }) ? st.kelas : (b.kelas[0] ? b.kelas[0].id : '');
     S.bulan = st.bulan && b.periode.bulan.indexOf(st.bulan) >= 0 ? st.bulan : b.periode.aktif;
@@ -379,6 +380,50 @@ var Router = {
   }
 };
 
+/* ============================================================ TEMA (diatur Superadmin: warna, sudut, huruf, teks)
+ * Diterapkan lewat variabel CSS, disimpan di localStorage agar langsung tampil saat aplikasi dibuka (tanpa kedip). */
+var Tema = {
+  KUNCI: 'bt_tampilan', aktif: null,
+  bawaan: { warna: { utama: '#0B2D5E', aksen: '#1F5FAD', sorot: '#F2B705', latar: '#F4F7FB' }, sudut: 'sedang', huruf: 'jakarta', namaApp: 'BINTANG TIMUR', subApp: 'STUDENT MONTHLY REPORT',
+    login: { judul: 'Masuk ke Raport Bulanan', sambut: 'Pilih halaman sesuai tugas Anda.', kaki: 'Raport bulanan · Grafik perkembangan · Notifikasi orang tua' }, sambutDashboard: 'Selamat Datang', menu: {} },
+  HURUF: { jakarta: "'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif", sistem: "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
+    serif: "Georgia, Cambria, 'Times New Roman', serif", bulat: "ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Plus Jakarta Sans', system-ui, sans-serif" },
+  SUDUT: { kecil: [8, 7, 6], sedang: [16, 12, 10], besar: [22, 16, 14] },
+  campur: function (hex, ke, t) {                                         // campur warna hex dengan warna lain (t = porsi warna lain)
+    var a = parseInt(hex.slice(1), 16), b = parseInt(ke.slice(1), 16), c = function (x, y) { return Math.round(x + (y - x) * t); };
+    var r = c(a >> 16, b >> 16), g = c(a >> 8 & 255, b >> 8 & 255), bl = c(a & 255, b & 255);
+    return '#' + ((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1);
+  },
+  lengkap: function (t) {
+    var b = Tema.bawaan, o = JSON.parse(JSON.stringify(b)); t = t || {};
+    Object.keys(o).forEach(function (k) { if (t[k] === undefined) return; o[k] = (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) ? Object.assign({}, o[k], t[k]) : t[k]; });
+    return o;
+  },
+  terapkan: function (t, simpan) {
+    t = Tema.lengkap(t || bacaLokal(Tema.KUNCI, null));
+    var w = t.warna, st = document.documentElement.style, hex = /^#[0-9a-f]{6}$/i;
+    Object.keys(Tema.bawaan.warna).forEach(function (k) { if (!hex.test(w[k] || '')) w[k] = Tema.bawaan.warna[k]; });
+    var v = { '--navy': w.utama, '--navy-2': Tema.campur(w.utama, '#000000', .12), '--biru': w.aksen, '--biru-terang': Tema.campur(w.aksen, '#FFFFFF', .2),
+      '--s-biru': Tema.campur(w.aksen, '#FFFFFF', .88), '--emas': w.sorot, '--kanvas': w.latar, '--f': Tema.HURUF[t.huruf] || Tema.HURUF.jakarta };
+    var r = Tema.SUDUT[t.sudut] || Tema.SUDUT.sedang; v['--r'] = r[0] + 'px'; v['--r-m'] = r[1] + 'px'; v['--r-s'] = r[2] + 'px';
+    Object.keys(v).forEach(function (k) { st.setProperty(k, v[k]); });
+    var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', w.utama);
+    var g = document.getElementById('gaya-rapor');
+    if (window.CC && CC.raporHtml) { if (!g) { g = document.createElement('style'); g.id = 'gaya-rapor'; document.head.appendChild(g); } g.textContent = CC.raporHtml.gaya(w.utama); }
+    Tema.aktif = t;
+    if (simpan) simpanLokal(Tema.KUNCI, t);
+    return t;
+  },
+  /* Perbarui bila server mengirim tampilan berbeda (setelah Superadmin mengubahnya). true = berubah. */
+  dariServer: function (t) {
+    if (!t) return false;
+    var lama = bacaLokal(Tema.KUNCI, null);
+    if (lama && hashData(lama) === hashData(t)) { if (!Tema.aktif) Tema.terapkan(t); return false; }
+    Tema.terapkan(t, true); return true;
+  },
+  teks: function (k) { var t = Tema.aktif || Tema.lengkap(null); return k.split('.').reduce(function (o, x) { return o ? o[x] : ''; }, t) || ''; }
+};
+
 /* ============================================================ KERANGKA APLIKASI */
 var Shell = {
   siap: false, pasang: function () {
@@ -387,7 +432,7 @@ var Shell = {
     var menu = b.menu.filter(function (m) { return !m.bawah; }), bawah = b.menu.filter(function (m) { return m.bawah; });
     var hp = b.menu.filter(function (m) { return m.hp; }).slice(0, 4), lain = b.menu.filter(function (m) { return !m.hp; });
     $('#app').innerHTML =
-      '<div class="shell"><aside class="sidebar" aria-label="Menu utama"><div class="brand"><div class="lencana" data-logo>' + Shell.lambang() + '</div><b>BINTANG TIMUR</b><small>STUDENT MONTHLY REPORT</small></div>' +
+      '<div class="shell"><aside class="sidebar" aria-label="Menu utama"><div class="brand"><div class="lencana" data-logo>' + Shell.lambang() + '</div><b>' + esc(Tema.teks('namaApp')) + '</b><small>' + esc(Tema.teks('subApp')) + '</small></div>' +
       '<nav class="menu">' + menu.map(function (m) { return '<a href="#/' + m.id + '" data-m="' + m.id + '" title="' + esc(m.label) + '">' + ikon(m.ikon) + '<span>' + esc(m.label) + '</span></a>'; }).join('') + '</nav>' +
       '<div class="menu-bawah menu">' + bawah.map(function (m) { return '<a href="#/' + m.id + '" data-m="' + m.id + '" title="' + esc(m.label) + '">' + ikon(m.ikon) + '<span>' + esc(m.label) + '</span></a>'; }).join('') +
       '<button data-keluar title="Keluar">' + ikon('log-out') + '<span>Keluar</span></button></div></aside>' +
@@ -571,6 +616,7 @@ window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault()
 
 /* ============================================================ MULAI */
 function mulaiApp() {
+  Tema.terapkan();
   PWA.pasangSW();
   window.addEventListener('hashchange', function () { Pop.tutup(); Router.tampilkan(); });
   window.addEventListener('beforeunload', function (e) { if (window.__perubahanBelumTersimpan) { e.preventDefault(); e.returnValue = ''; } });
