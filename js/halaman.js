@@ -90,9 +90,9 @@ function ilustrasiLogin() {
 function asetMasuk(conf, ctx) {
   var lama = bacaLokal('bt_aset_masuk', null), pasang = function (a) {
     if (!a || ctx.basi()) return;
-    var l = ctx.el.querySelector('.login-kiri .lencana'), g = ctx.el.querySelector('.login-kiri .ilustrasi');
+    var l = ctx.el.querySelector('.login-kiri .lencana'), k = ctx.el.querySelector('.login-kiri');
     if (l && a.logo) l.innerHTML = '<img src="' + a.logo + '" alt="Logo sekolah">';
-    if (g && a.login) { g.innerHTML = '<img src="' + a.login + '" alt="">'; g.classList.add('foto'); }
+    if (k && a.login) { k.style.setProperty('--foto-masuk', 'url("' + a.login + '")'); k.classList.add('berfoto'); }   // foto memenuhi panel kiri
   };
   if (!conf.logo && !conf.gambarLogin) { if (lama) simpanLokal('bt_aset_masuk', null); return; }
   if (lama) pasang(lama);
@@ -254,7 +254,7 @@ function panelLaporan(d, r) {
     '<div class="lap-detail"><span>Nama</span><span>:</span><b style="font-weight:500">' + esc(r.nama) + '</b><span>Kelas</span><span>:</span><span>' + esc(d.kelas.nama) + '</span><span>Periode</span><span>:</span><span>' + labelBulan(d.bulan) + ' · Smt ' + esc(d.semester || semesterDari(d.bulan)) + '</span></div>' +
     '<div class="tbl-wrap lap-mapel"><table class="tbl"><thead><tr><th style="width:44px">No</th><th>Mata Pelajaran</th><th class="num">Angka</th></tr></thead><tbody>' + baris +
     '<tr class="total-baris"><td colspan="2">' + esc(f.labelTotal || 'Total Nilai') + '</td><td class="num">' + (ada ? fmtR(Math.round(jml * 10) / 10) : '–') + '</td></tr></tbody></table></div>' +
-    '<div class="rata-kotak">' + esc(f.labelLhbs || 'Nilai LHBS') + ' : ' + fmt1(r.rata) + '<small class="pk-sub">' + esc(f.labelRanking || 'Ranking') + ' ' + (r.peringkat ? r.peringkat + ' dari ' + r.dariPeringkat : '– dari ' + d.rows.length) + ' siswa</small></div>' +
+    '<div class="rata-kotak">' + esc(f.labelRata || 'Rata-rata') + ' : ' + fmt1(r.rata) + (r.lhbs ? ' · ' + esc(f.labelLhbs || 'LHBS') + ' ' + esc(r.lhbs) : '') + '<small class="pk-sub">' + esc(f.labelRanking || 'Ranking') + ' ' + (r.peringkat ? r.peringkat + ' dari ' + r.dariPeringkat : '– dari ' + d.rows.length) + ' siswa</small></div>' +
     '<button class="btn utama blok besar" data-aksi="cetak">' + ikon('printer') + ' Cetak Raport (2 Lembar)</button>' +
     '<div class="baris" style="justify-content:center;margin-top:10px">' + ((Sesi.me.peran === 'WK' || Sesi.me.peran === 'SA') ? '<a class="btn teks kecil" href="#/catatan">' + ikon('clipboard-pen-line', 'k') + ' Isi lembar 2</a>' : '') + (r.terbit ? '<button class="btn teks kecil" data-aksi="unduh">' + ikon('file-down', 'k') + ' Unduh PDF</button>' : '') + '</div>';
 }
@@ -547,7 +547,7 @@ Router.daftar('catatan', {
         for (var i = 0; i < Math.max(f.lesBaris || 0, r.les.length); i++) { var l = r.les[i]; les.push(l ? { m: l.m, s: l.s, i: l.i, a: l.a, t: l.t, b: l.b } : { m: (f.kegiatanLes || [])[i] || '', s: 0, i: 0, a: 0, t: 0, b: 0 }); }
         for (var j = 0; j < Math.max(f.osisBaris || 0, r.osis.length); j++) { var o = r.osis[j]; osis.push(o ? { k: o.k, s: o.s, i: o.i, a: o.a, p: o.ubah ? o.p : '' } : { k: (f.kegiatanOsis || [])[j] || '', s: 0, i: 0, a: 0, p: '' }); }
         (r.kp || []).forEach(function (k) { if (k.ubah) kp[k.aspek] = k.nilai; });
-        kerja[r.id] = { catatan: r.catatan || '', les: les, osis: osis, kp: kp }; lembar2[r.id] = !!r.sikap;
+        kerja[r.id] = { catatan: r.catatan || '', lhbs: r.lhbs || '', les: les, osis: osis, kp: kp }; lembar2[r.id] = !!r.sikap;
       });
       var cur = d.rows.filter(function (r) { return r.id === st.sel; })[0] || d.rows.filter(function (r) { return !r.catatan || !r.sikap; })[0] || d.rows[0];
       var hitung = function () {
@@ -586,7 +586,9 @@ Router.daftar('catatan', {
             }).join('') + '</div>';
         }
         var t = w.catatan || '';
-        return '<div class="baris antara"><label class="lbl" for="cat-ta" style="margin:0">' + esc(f.judulCatatan || 'Catatan Wali Kelas') + '</label><small class="redup" data-hitung>' + t.length + '/500</small></div>' +
+        return '<div class="lhbs-isian"><label class="lbl" for="lhbs-in" style="margin:0">' + esc(f.labelLhbs || 'Nilai LHBS') + ' <small class="redup">(diisi wali kelas · tampil di kop raport)</small></label>' +
+          '<input id="lhbs-in" class="input" maxlength="12" data-lhbs value="' + esc(w.lhbs || '') + '" placeholder="Kosongkan bila tidak diisi"' + (bisa ? '' : ' readonly') + '></div>' +
+          '<div class="baris antara"><label class="lbl" for="cat-ta" style="margin:0">' + esc(f.judulCatatan || 'Catatan Wali Kelas') + '</label><small class="redup" data-hitung>' + t.length + '/500</small></div>' +
           '<textarea id="cat-ta" class="input" maxlength="500" style="min-height:200px;margin-top:8px" placeholder="Tuliskan perkembangan karakter dan akademik siswa bulan ini…"' + (bisa ? '' : ' readonly') + '>' + esc(t) + '</textarea>' +
           (bisa ? '<div style="margin:18px 0 10px;font-weight:600;font-size:14px">Saran Cepat (Klik untuk menambahkan):</div><div class="baris wrap">' + Sesi.boot.saran.map(function (x) { return '<button class="chip-saran" data-aksi="saran" data-t="' + esc(x) + '">' + ikon('plus') + esc(x) + '</button>'; }).join('') + '</div>' : '');
       };
@@ -596,7 +598,7 @@ Router.daftar('catatan', {
         return '<div class="baris" style="align-items:flex-start;gap:16px;flex-wrap:wrap"><span class="avatar" style="width:60px;height:60px;border-radius:14px;font-size:20px">' + esc(inisial(r.nama)) + '</span><div style="flex:1;min-width:200px"><h2 style="font-size:23px">' + esc(r.nama) + '</h2>' +
           '<p class="redup" style="margin:4px 0 0">NIS ' + esc(r.nis) + ' · ' + esc(d.kelas.nama) + ' · ' + labelBulan(d.bulan) + '</p><div class="baris wrap" style="margin-top:8px;gap:6px"><span class="pil oranye">S ' + r.s + '</span><span class="pil biru-t">I ' + r.i + '</span><span class="pil merah">A ' + r.a + '</span>' +
           '<span class="pil">' + ikon('alarm-clock', 'k') + ' Terlambat ' + (r.t || 0) + '</span><a class="kecil" href="#/kehadiran">Ubah kehadiran</a></div></div>' +
-          '<div style="text-align:right"><small class="redup">' + esc(f.labelLhbs || 'Nilai LHBS') + '</small><div style="font-size:22px;font-weight:700;color:var(--biru)">' + fmt1(r.rata) + '</div></div></div>' +
+          '<div style="text-align:right"><small class="redup">' + esc(f.labelRata || 'Rata-rata') + '</small><div style="font-size:22px;font-weight:700;color:var(--biru)">' + fmt1(r.rata) + '</div></div></div>' +
           '<div class="seg l2-tab" role="tablist" style="margin:18px 0 16px">' + TAB.map(function (x) { return '<button data-aksi="tabL2" data-t="' + x[0] + '" class="' + (st.tab === x[0] ? 'aktif' : '') + '">' + ikon(x[1], 'k') + ' ' + x[2] + '</button>'; }).join('') + '</div>' +
           '<div data-isi-tab>' + isiTab(r) + '</div>' +
           (bisa ? '' : '<div class="info" style="margin-top:14px">' + ikon('info') + '<span>' + (terkunci(d) ? 'Raport sudah terbit sehingga lembar 2 terkunci.' : 'Lembar 2 hanya dapat diisi oleh wali kelas atau superadmin.') + '</span></div>') +
@@ -609,7 +611,7 @@ Router.daftar('catatan', {
         '<div class="kartu" data-editor>' + editor(cur) + '</div></div>';
       var paketSiswa = function (id) {
         var w = kerja[id], kp = {}; Object.keys(w.kp).forEach(function (a) { if (w.kp[a]) kp[a] = w.kp[a]; });
-        return { kelas: d.kelas.id, bulan: d.bulan, s: id, catatan: w.catatan, les: w.les, osis: w.osis, kp: kp };
+        return { kelas: d.kelas.id, bulan: d.bulan, s: id, catatan: w.catatan, lhbs: w.lhbs, les: w.les, osis: w.osis, kp: kp };
       };
       var penyimpan = PenyimpanOtomatis({
         jeda: 1800, status: function (s, x) { statusSimpan(ctx.el.querySelector('[data-status]'), s, x, x && x.jam); },
@@ -630,6 +632,7 @@ Router.daftar('catatan', {
       var gambarTab = function () { ctx.el.querySelector('[data-isi-tab]').innerHTML = isiTab(cur); };
       var bil = function (v) { v = Math.round(+v || 0); return Math.max(0, Math.min(31, v)); };
       ctx.on('input', '#cat-ta', function (ta) { kerja[cur.id].catatan = ta.value; ctx.el.querySelector('[data-hitung]').textContent = ta.value.length + '/500'; penyimpan.tandai(cur.id, 1); });
+      ctx.on('input', '[data-lhbs]', function (inp) { kerja[cur.id].lhbs = inp.value; penyimpan.tandai(cur.id, 1); });
       ctx.on('input', '[data-les]', function (inp) { var k = inp.getAttribute('data-les'), i = +inp.getAttribute('data-i'); kerja[cur.id].les[i][k] = k === 'm' ? inp.value : bil(inp.value); penyimpan.tandai(cur.id, 1); });
       ctx.on('input', '[data-osis]', function (inp) {
         var k = inp.getAttribute('data-osis'), i = +inp.getAttribute('data-i'), x = kerja[cur.id].osis[i];

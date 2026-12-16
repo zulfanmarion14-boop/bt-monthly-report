@@ -2,13 +2,93 @@
  * data siswa / master data (siswa, kelas & mapel, pengguna, tahun ajaran), dan pengaturan sistem Superadmin. */
 'use strict';
 
+/* ============================================================ LOGO, TTD & STEMPEL (Wali Kelas & Superadmin)
+ * Sekolah: logo kiri & kanan kop raport, TTD & stempel kepala sekolah. Per kelas: TTD & stempel wali kelas.
+ * Gambar diperkecil di perangkat; latar putih foto tanda tangan/stempel bisa dibuat transparan otomatis. */
+var ASET_SLOT = {
+  logoKiri: ['Logo kiri', 'Kop raport sebelah kiri (logo sekolah); juga tampil di aplikasi.', 'image', 360, 'logo'],
+  logoKanan: ['Logo kanan', 'Kop raport sebelah kanan, mis. logo yayasan/dinas. Opsional.', 'image', 360, 'logoKanan'],
+  ttdKepsek: ['Tanda tangan kepala sekolah', 'Foto/pindaian tanda tangan di atas kertas putih.', 'signature', 620, 'ttd'],
+  stempelKepsek: ['Stempel kepala sekolah', 'Dicetak menumpuk di sebelah kiri tanda tangan kepala sekolah.', 'stamp', 520, 'stempel'],
+  ttdWali: ['Tanda tangan wali kelas', 'Khusus kelas ini.', 'signature', 620, 'ttdWali'],
+  stempelWali: ['Stempel wali kelas', 'Khusus kelas ini; menumpuk di kiri tanda tangan wali kelas.', 'stamp', 520, 'stempelWali']
+};
+function gambarAset(file, maks, latarPutih) {
+  return new Promise(function (ok, gagal) {
+    if (!file || !/^image\//.test(file.type)) return gagal(new Error('Pilih berkas gambar PNG atau JPG.'));
+    var img = new Image(); img.onload = function () {
+      var s = Math.min(1, maks / Math.max(img.width, img.height)), c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s)); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+      if (latarPutih) {                                                   // putih → transparan (tepi dihaluskan)
+        var d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+        for (var i = 0; i < p.length; i += 4) {
+          var mn = Math.min(p[i], p[i + 1], p[i + 2]), mx = Math.max(p[i], p[i + 1], p[i + 2]);
+          if (mx - mn < 40) { if (mn > 222) p[i + 3] = 0; else if (mn > 185) p[i + 3] = Math.round(p[i + 3] * (222 - mn) / 37); }
+        }
+        g.putImageData(d, 0, 0);
+      }
+      var u = c.toDataURL('image/png'); if (u.length > 690000) u = c.toDataURL('image/webp', .9);
+      if (u.length > 690000) return gagal(new Error('Gambar terlalu besar, coba gambar yang lebih kecil.'));
+      ok(u);
+    }; img.onerror = function () { gagal(new Error('Gambar tidak dapat dibaca.')); }; img.src = URL.createObjectURL(file);
+  });
+}
+function panelAset(ctx, kelas, opsi) {
+  opsi = opsi || {};
+  var slot = function (j) {
+    var m = ASET_SLOT[j], a = Cetak.aset[m[4]], ttd = m[2] !== 'image';
+    return '<div class="aset-slot" data-slot="' + j + '"><div class="aset-pv' + (ttd ? ' catur' : '') + '" data-aset-pv="' + j + '">' + (a ? '<img src="' + a + '" alt="' + esc(m[0]) + '">' : ikon(m[2], 'b')) + '</div>' +
+      '<div class="aset-info"><b>' + esc(m[0]) + '</b><small>' + esc(m[1]) + '</small><div class="baris wrap" style="gap:6px;margin-top:8px">' +
+      '<label class="btn kecil">' + ikon('upload', 'k') + ' ' + (a ? 'Ganti' : 'Pilih gambar') + '<input type="file" accept="image/png,image/jpeg,image/webp" data-aset-file="' + j + '" hidden></label>' +
+      (a ? '<button type="button" class="btn kecil teks" style="color:var(--merah)" data-aset-hapus="' + j + '">' + ikon('trash-2', 'k') + ' Hapus</button>' : '') + '</div>' +
+      (ttd ? '<label class="saklar kecil" style="margin-top:6px"><input type="checkbox" data-aset-putih="' + j + '" checked> Jadikan latar putih transparan</label>' : '') + '</div></div>';
+  };
+  var html = function () {
+    return '<div class="aset-grup"><div class="aset-judul">' + ikon('school', 'k') + ' Kop raport &amp; kepala sekolah <span class="pil biru-t">Berlaku untuk semua kelas</span></div><div class="aset-grid">' +
+      ['logoKiri', 'logoKanan', 'ttdKepsek', 'stempelKepsek'].map(slot).join('') + '</div></div>' +
+      (kelas && !opsi.hanyaSekolah ? '<div class="aset-grup"><div class="aset-judul">' + ikon('users-round', 'k') + ' Wali kelas <span class="pil ungu">' + esc(namaKelas(kelas)) + '</span></div><div class="aset-grid">' + ['ttdWali', 'stempelWali'].map(slot).join('') + '</div></div>' : '');
+  };
+  var gambar = function () { var w = ctx.el.querySelector('[data-aset-panel]'); if (w) w.innerHTML = html(); };
+  var kirim = function (j, data) {
+    var el = ctx.el.querySelector('[data-slot="' + j + '"]'); if (el) el.classList.add('memuat');
+    return T('aset.simpan', { jenis: j, data: data, kelas: kelas || undefined }).then(function (r) {
+      Cetak.aset = r.aset; Data.tandaiBasi('sekolah.aset'); Data.tandaiBasi('auth.config'); gambar();
+      toast(data ? 'Gambar disimpan' : 'Gambar dihapus', ASET_SLOT[j][0] + (data ? ' tampil di raport.' : ''), 'ok');
+      if (j === 'logoKiri') Sesi.muatBoot().then(function () { Shell.siap = false; Shell.pasang(); Router.tampilkan({ diam: true }); });
+    }).catch(function (e) { if (el) el.classList.remove('memuat'); tampilGalat(e); });
+  };
+  ctx.on('change', '[data-aset-file]', function (inp) {
+    var j = inp.getAttribute('data-aset-file'), putih = ctx.el.querySelector('[data-aset-putih="' + j + '"]');
+    gambarAset(inp.files && inp.files[0], ASET_SLOT[j][3], putih ? putih.checked : false).then(function (u) {
+      var pv = ctx.el.querySelector('[data-aset-pv="' + j + '"]'); if (pv) pv.innerHTML = '<img src="' + u + '" alt="">';
+      return kirim(j, u);
+    }, tampilGalat);
+  });
+  ctx.on('click', '[data-aset-hapus]', function (b) {
+    var j = b.getAttribute('data-aset-hapus');
+    Modal.konfirmasi({ ikon: 'trash-2', warna: 'merah', judul: 'Hapus ' + ASET_SLOT[j][0].toLowerCase() + '?', ya: 'Ya, Hapus', yaKelas: 'merah',
+      teks: /Wali$/.test(j) ? 'Raport kelas ' + esc(namaKelas(kelas)) + ' dicetak tanpa gambar ini.' : 'Raport semua kelas dicetak tanpa gambar ini.' }).then(function (ok) { if (ok) kirim(j, ''); });
+  });
+  ctx.nanti(function () { Cetak.muatAset(kelas || '').then(gambar); });
+  return '<div data-aset-panel>' + html() + '</div>';
+}
+
 /* ============================================================ RAPORT BULANAN */
 Router.daftar('raport', {
   judul: 'Raport Bulanan', muat: muatKelas, render: function (ctx) {
     if (!S.kelas) return kosongKelas(ctx);
     var st = hst('raport', { tab: 'gen', idx: 0, lembar: 'semua' });
-    var seg = '<div class="seg" role="tablist"><button data-aksi="tab" data-t="gen" class="' + (st.tab === 'gen' ? 'aktif' : '') + '">Generator Raport</button><button data-aksi="tab" data-t="arsip" class="' + (st.tab === 'arsip' ? 'aktif' : '') + '">Arsip Raport</button></div>';
+    var bisaAset = Sesi.me.peran === 'WK' || Sesi.me.peran === 'SA'; if (st.tab === 'aset' && !bisaAset) st.tab = 'gen';
+    var seg = '<div class="seg" role="tablist"><button data-aksi="tab" data-t="gen" class="' + (st.tab === 'gen' ? 'aktif' : '') + '">Generator Raport</button><button data-aksi="tab" data-t="arsip" class="' + (st.tab === 'arsip' ? 'aktif' : '') + '">Arsip Raport</button>' +
+      (bisaAset ? '<button data-aksi="tab" data-t="aset" class="' + (st.tab === 'aset' ? 'aktif' : '') + '">' + ikon('stamp', 'k') + ' Logo, TTD &amp; Stempel</button>' : '') + '</div>';
     var kepala = '<div class="kepala"><div><h1>Raport Bulanan</h1><p>Kelola penerbitan, pratinjau, dan pencetakan raport bulanan siswa kelas ' + esc(namaKelas(S.kelas)) + '.</p></div><div class="aksi">' + seg + '</div></div>';
+    if (st.tab === 'aset') {
+      ctx.el.innerHTML = kepala + '<div class="kartu"><div class="kartu-h"><span class="ik-kotak ungu">' + ikon('stamp') + '</span><div><h2>Logo, Tanda Tangan &amp; Stempel</h2><p>Dicetak di kop dan kolom tanda tangan raport (pratinjau, cetak, PDF, dan unduhan orang tua). Gunakan PNG berlatar transparan atau foto di atas kertas putih.</p></div><div class="aksi">' + badgeKelas() + '</div></div>' +
+        panelAset(ctx, S.kelas) + '<div class="baris" style="justify-content:flex-end;margin-top:18px"><button class="btn" data-aksi="lihatRaport">' + ikon('eye', 'k') + ' Lihat di pratinjau raport</button></div></div>';
+      ctx.aksi({ tab: function (b) { st.tab = b.getAttribute('data-t'); Router.tampilkan(); }, kelas: function (b) { Shell.pilihKelas(b); },
+        lihatRaport: function () { st.tab = 'gen'; st.lembar = 'semua'; Router.tampilkan(); } });
+      return Promise.resolve();
+    }
     if (st.tab === 'arsip') return Q('raport.arsip', { kelas: S.kelas }).then(function (a) {
       if (ctx.basi()) return;
       ctx.el.innerHTML = kepala + '<div class="kartu"><div class="kartu-h"><span class="ik-kotak">' + ikon('archive') + '</span><div><h2>Arsip Raport – ' + esc(namaKelas(S.kelas)) + '</h2><p>Riwayat penerbitan per bulan dan kelengkapan PDF di Google Drive.</p></div><div class="aksi">' + badgeKelas() + '</div></div>' +
@@ -438,7 +518,7 @@ function modelContoh(x, f) {
     m = { sekolah: Sesi.boot.sekolah, siswa: { nama: 'Andi Pratama', nis: '2026001', nisn: '0084512901', ortu: 'Hendra Pratama' }, kelas: { nama: 'XII RPL', wali: 'Wali Kelas', nipWali: '-' },
       bulan: Sesi.boot.periode.aktif, periode: labelBulan(Sesi.boot.periode.aktif), tanggal: (Sesi.boot.sekolah.kota || 'Pematangsiantar') + ', 30 November 2026', semester: semesterDari(Sesi.boot.periode.aktif), ta: Sesi.boot.periode.ta, konsentrasi: 'Rekayasa Perangkat Lunak',
       mapel: nama.map(function (n, i) { return { no: i + 1, nama: n[0], kelompok: n[1], nilai: 85 + (i % 4), predikat: 'A' }; }), total: 519, rata: 86.5, kategori: 'Sangat Baik', peringkat: { ke: 3, dari: 32 }, tampilPeringkat: true, peringkatAktif: true, jumlahSiswa: 32,
-      absen: { s: 2, i: 1, a: 1, he: 22, hadir: 82 }, l2: { t: 1, pr: 0, bolos: 0, spp: 0, les: [], osis: [{ k: 'Pramuka', s: 1, i: 0, a: 0, ubah: false }, { k: 'OSIS', s: 2, i: 2, a: 1, ubah: false }], kp: [] },
+      absen: { s: 2, i: 1, a: 1, he: 22, hadir: 82 }, lhbs: '', l2: { t: 1, pr: 0, bolos: 0, spp: 0, lhbs: '', les: [], osis: [{ k: 'Pramuka', s: 1, i: 0, a: 0, ubah: false }, { k: 'OSIS', s: 2, i: 2, a: 1, ubah: false }], kp: [] },
       catatan: 'Andi menunjukkan peningkatan konsisten. Pertahankan kedisiplinan serta keaktifan dalam proyek kelompok.', terbit: false, kode: '', url: '' };
   }
   m = salinDalam(m); m.format = f;
@@ -476,7 +556,10 @@ function editorTampilan(ctx, info, x, aksi) {
       medan('t', 'namaApp', 'Nama aplikasi (sidebar)', { maks: 30 }) + medan('t', 'subApp', 'Subjudul aplikasi', { maks: 40 }) +
       medan('t', 'sambutDashboard', 'Sapaan di dashboard', { maks: 40, bantu: 'Contoh: Selamat Datang → “Selamat Datang, Wali Kelas”' }) + medan('t', 'login.judul', 'Judul halaman masuk', { maks: 90 }) +
       medan('t', 'login.sambut', 'Kalimat sambutan halaman masuk', { maks: 90, penuh: true }) + medan('t', 'login.kaki', 'Teks pada ilustrasi halaman masuk', { maks: 90, penuh: true }) + '</div>' +
-      '<div class="kartu-dalam"><div class="baris antara wrap"><div><b>Gambar halaman masuk</b><p class="redup kecil" style="margin:2px 0 0">Ganti ilustrasi bawaan dengan foto sekolah (JPG/PNG, otomatis diperkecil).</p></div><div class="baris"><label class="btn kecil">' + ikon('image-up', 'k') + ' Pilih gambar<input type="file" accept="image/*" data-gbr-login hidden></label>' + (info.gambarLogin || ed.gambar ? '<button class="btn kecil teks" data-aksi="hapusGambar" style="color:var(--merah)">' + ikon('trash-2', 'k') + ' Hapus</button>' : '') + '</div></div><div class="gbr-login" data-gbr-pv>' + (ed.gambar ? '<img src="' + ed.gambar + '" alt="">' : '<span class="redup kecil">' + (ed.gambar === '' ? 'Gambar akan dihapus saat disimpan' : info.gambarLogin ? 'Memuat gambar…' : 'Memakai ilustrasi bawaan') + '</span>') + '</div></div>' +
+      '<div class="kartu-dalam"><div class="lbl" style="margin:0">Catatan kaki hak cipta</div><textarea class="input" rows="3" maxlength="300" data-t="hakCipta" placeholder="© {tahun} …">' + esc(t.hakCipta || '') + '</textarea>' +
+      '<span class="bantu">Tampil di bagian bawah semua halaman, termasuk halaman masuk dan portal orang tua. Satu baris per kalimat (maks. 4); <code>{tahun}</code> = tahun berjalan.</span>' +
+      medan('t', 'tampilHakCipta', 'Tampilkan catatan kaki hak cipta', { tipe: 'cek' }) + '</div>' +
+      '<div class="kartu-dalam"><div class="baris antara wrap"><div><b>Gambar latar halaman masuk</b><p class="redup kecil" style="margin:2px 0 0">Pilih foto dari perangkat (JPG/PNG). Foto memenuhi panel kiri halaman masuk; logo &amp; nama sekolah tetap di atasnya.</p></div><div class="baris"><label class="btn kecil">' + ikon('image-up', 'k') + ' Pilih gambar<input type="file" accept="image/*" data-gbr-login hidden></label>' + (info.gambarLogin || ed.gambar ? '<button class="btn kecil teks" data-aksi="hapusGambar" style="color:var(--merah)">' + ikon('trash-2', 'k') + ' Hapus</button>' : '') + '</div></div><div class="gbr-login" data-gbr-pv>' + (ed.gambar ? '<img src="' + ed.gambar + '" alt="">' : '<span class="redup kecil">' + (ed.gambar === '' ? 'Gambar akan dihapus saat disimpan' : info.gambarLogin ? 'Memuat gambar…' : 'Memakai ilustrasi bawaan') + '</span>') + '</div></div>' +
       '<div><div class="lbl">Nama menu</div><p class="redup kecil" style="margin:0 0 10px">Kosongkan untuk memakai nama bawaan. Nama ≤ 12 huruf juga dipakai di menu bawah HP.</p><div class="menu-ganti">' +
       mn.map(function (m) { return '<label>' + ikon(m.ikon, 'k') + '<span class="redup">' + esc(m.label) + '</span><input class="input" maxlength="30" data-menu="' + m.id + '" value="' + esc(t.menu[m.id] || '') + '" placeholder="' + esc(m.label) + '"></label>'; }).join('') + '</div></div></div>' +
       '<div class="tp-pv"><div class="lbl">Pratinjau</div><div class="mock" data-mock></div></div></div>';
@@ -485,8 +568,8 @@ function editorTampilan(ctx, info, x, aksi) {
     var bagian = function (ik, judul, isiB, buka) { return '<details class="tp-bagian"' + (buka ? ' open' : '') + '><summary>' + ikon(ik) + '<b>' + judul + '</b>' + ikon('chevron-down', 'k panah') + '</summary><div class="tp-bagian-isi">' + isiB + '</div></details>'; };
     badan = '<div class="tp-grid rapor"><div class="tumpuk">' +
       bagian('file-text', 'Lembar 1 — Laporan Hasil Belajar', '<div class="grid-form">' + medan('f', 'judul', 'Judul raport', { penuh: true }) + medan('f', 'subjudul', 'Subjudul', { penuh: true, bantu: 'Penanda: <code>{bulan}</code> <code>{semester}</code> <code>{ta}</code>' }) +
-        medan('f', 'kelompok.Umum', 'Label kelompok A') + medan('f', 'kelompok.Kejuruan', 'Label kelompok B') + medan('f', 'labelKonsentrasi', 'Label konsentrasi keahlian') + medan('f', 'labelLhbs', 'Label nilai rata-rata') +
-        medan('f', 'labelTotal', 'Label total nilai') + medan('f', 'labelRanking', 'Label ranking') + medan('f', 'kolomPredikat', 'Tampilkan kolom predikat nilai (A/B/C) di samping angka', { tipe: 'cek', penuh: true }) + '</div>', true) +
+        medan('f', 'kelompok.Umum', 'Label kelompok A') + medan('f', 'kelompok.Kejuruan', 'Label kelompok B') + medan('f', 'labelKonsentrasi', 'Label konsentrasi keahlian') + medan('f', 'labelLhbs', 'Label LHBS (diisi wali kelas)') +
+        medan('f', 'labelTotal', 'Label total nilai') + medan('f', 'labelRata', 'Label rata-rata') + medan('f', 'labelRanking', 'Label ranking') + medan('f', 'kolomPredikat', 'Tampilkan kolom predikat nilai (A/B/C) di samping angka', { tipe: 'cek', penuh: true }) + '</div>', true) +
       bagian('list-checks', 'Lembar 2 — Kegiatan Intrakurikuler', medan('f', 'judulIntra', 'Judul bagian') + '<div class="lbl" style="margin-top:12px">Uraian (no. 1 selalu Ketidakhadiran: Sakit/Izin/Alpa)</div><div class="intra-daftar">' + intra + '</div>') +
       bagian('clock', 'Lembar 2 — Les Sore & Pengembangan Diri/OSIS', '<div class="grid-form">' + medan('f', 'judulLes', 'Judul les sore') + medan('f', 'lesBaris', 'Jumlah baris les sore', { tipe: 'angka', max: 10 }) +
         medan('f', 'kegiatanLes', 'Nama mapel les sore bawaan', { tipe: 'baris', rows: 4 }) + medan('f', 'kegiatanOsis', 'Nama kegiatan pengembangan diri bawaan', { tipe: 'baris', rows: 4 }) +
@@ -504,13 +587,17 @@ function editorTampilan(ctx, info, x, aksi) {
     '<button class="btn" data-aksi="tpReset">' + ikon('rotate-ccw', 'k') + ' Kembalikan bawaan</button>' +
     '<button class="btn utama" data-aksi="tpSimpan">' + ikon('save') + (simpanT ? ' Simpan Tampilan' : ' Simpan Format Raport') + '</button></div></div>';
 
+  var mockFoto = '';
   var mock = function () {
     var el = ctx.el.querySelector('[data-mock]'); if (!el) return;
     el.innerHTML = '<div class="mock-app"><div class="mock-side"><div class="mock-brand"><span>' + Shell.lambang() + '</span><b>' + esc(t.namaApp || B.tampilan.namaApp) + '</b><small>' + esc(t.subApp || '') + '</small></div>' +
       (info.menu || []).slice(0, 5).map(function (m, i) { return '<div class="mock-m' + (i === 0 ? ' aktif' : '') + '">' + ikon(m.ikon, 'k') + '<span>' + esc(t.menu[m.id] || m.label) + '</span></div>'; }).join('') + '</div>' +
       '<div class="mock-isi"><h4>' + esc(t.sambutDashboard || B.tampilan.sambutDashboard) + ', Wali Kelas</h4><div class="mock-garis"></div><div class="mock-stat"><div><b>32</b><small>Siswa</small></div><div><b>28</b><small>Terisi</small></div></div>' +
       '<div class="baris wrap" style="gap:6px"><span class="btn utama kecil">Simpan</span><span class="btn biru kecil">Terbitkan</span><span class="pil emas">Terbit</span></div></div></div>' +
-      '<div class="mock-login"><div class="mock-login-kiri"><b>' + esc(Sesi.boot.sekolah.nama) + '</b><small>' + esc(t.login.kaki || '') + '</small></div><div class="mock-login-kanan"><b>' + esc(t.login.judul || '') + '</b><div class="mock-garis"></div><small>' + esc(t.login.sambut || '') + '</small></div></div>';
+      '<div class="mock-login"><div class="mock-login-kiri" data-mock-foto><b>' + esc(Sesi.boot.sekolah.nama) + '</b><small>' + esc(t.login.kaki || '') + '</small></div><div class="mock-login-kanan"><b>' + esc(t.login.judul || '') + '</b><div class="mock-garis"></div><small>' + esc(t.login.sambut || '') + '</small></div></div>' +
+      (t.tampilHakCipta !== false && t.hakCipta ? '<div class="mock-kaki">' + String(t.hakCipta).replace(/\{tahun\}/g, new Date().getFullYear()).split('\n').map(function (x, i) { return '<p' + (i ? '' : ' class="utama"') + '>' + esc(x) + '</p>'; }).join('') + '</div>' : '');
+    var fotoMock = ed.gambar || (ed.gambar === '' ? '' : mockFoto);
+    var mf = el.querySelector('[data-mock-foto]'); if (mf && fotoMock) { mf.style.setProperty('--foto-masuk', 'url("' + fotoMock + '")'); mf.classList.add('berfoto'); }
   };
   var pvRapor = function () {
     var w = ctx.el.querySelector('[data-pv-rapor]'); if (!w) return;
@@ -534,13 +621,13 @@ function editorTampilan(ctx, info, x, aksi) {
   ctx.on('change', '[data-f]', function (inp) { if (inp.type !== 'checkbox' && inp.tagName !== 'SELECT') return; aturJalur(f, inp.getAttribute('data-f'), nilaiInput(inp)); ubahF(); });
   ctx.on('change', '[data-gbr-login]', function (inp) {
     var fl = inp.files && inp.files[0]; if (!fl) return;
-    gambarJpeg(fl, 1400).then(function (u) { ed.gambar = u; var pv = ctx.el.querySelector('[data-gbr-pv]'); pv.innerHTML = '<img src="' + u + '" alt="">'; status(); }, tampilGalat);
+    gambarJpeg(fl, 1600).then(function (u) { ed.gambar = u; var pv = ctx.el.querySelector('[data-gbr-pv]'); pv.innerHTML = '<img src="' + u + '" alt="">'; status(); mock(); }, tampilGalat);
   });
   aksi.tpSub = function (b) { st.sub = b.getAttribute('data-t'); Router.tampilkan({ diam: true }); };
   aksi.tpLembar = function (b) { st.lembar = b.getAttribute('data-l'); $$('[data-aksi="tpLembar"]', ctx.el).forEach(function (z) { z.classList.toggle('aktif', z === b); }); pvRapor(); };
   aksi.preset = function (b) { var p = PRESET_TEMA[+b.getAttribute('data-i')][1]; t.warna = salinDalam(p); Object.keys(p).forEach(function (k) { var c = ctx.el.querySelector('[data-wc="' + k + '"]'), h = ctx.el.querySelector('[data-wh="' + k + '"]'); if (c) c.value = p[k]; if (h) h.value = p[k]; }); $$('.preset', ctx.el).forEach(function (z) { z.classList.toggle('aktif', z === b); }); ubahT(); };
   aksi.sudut = function (b) { t.sudut = b.getAttribute('data-v'); $$('[data-aksi="sudut"]', ctx.el).forEach(function (z) { z.classList.toggle('aktif', z === b); }); ubahT(); };
-  aksi.hapusGambar = function () { ed.gambar = ''; ctx.el.querySelector('[data-gbr-pv]').innerHTML = '<span class="redup kecil">Gambar akan dihapus saat disimpan</span>'; status(); };
+  aksi.hapusGambar = function () { ed.gambar = ''; ctx.el.querySelector('[data-gbr-pv]').innerHTML = '<span class="redup kecil">Gambar akan dihapus saat disimpan</span>'; status(); mock(); };
   aksi.tpSimpan = function (b) {
     b.classList.add('memuat');
     var p = simpanT ? { tampilan: t } : { format: f }; if (simpanT && ed.gambar !== undefined) p.gambarLogin = ed.gambar;
@@ -564,7 +651,7 @@ function editorTampilan(ctx, info, x, aksi) {
   };
   ctx.nanti(function () {
     mock(); pvRapor(); if (ed.ubahT) Tema.terapkan(t);
-    if (st.sub === 'teks' && info.gambarLogin && ed.gambar === undefined) Q('tampilan.aset', {}).then(function (a) { var pv = ctx.el.querySelector('[data-gbr-pv]'); if (pv && a.login && ed.gambar === undefined) pv.innerHTML = '<img src="' + a.login + '" alt="">'; }, function () { });
+    if (info.gambarLogin) Q('tampilan.aset', {}).then(function (a) { mockFoto = a.login || ''; mock(); var pv = ctx.el.querySelector('[data-gbr-pv]'); if (pv && a.login && ed.gambar === undefined) pv.innerHTML = '<img src="' + a.login + '" alt="">'; }, function () { });
     var sk = function () { skalaRapor(ctx.el.querySelector('[data-pv-rapor]')); }; window.addEventListener('resize', sk); ctx.pergi(function () { window.removeEventListener('resize', sk); });
   });
   ctx.pergi(function () { if (location.hash.indexOf('#/sistem') !== 0) { HST.tampilanData = null; Tema.terapkan(null); } });   // keluar tanpa simpan → kembali ke tema tersimpan
@@ -611,19 +698,14 @@ Router.daftar('sistem', {
           '<div class="medan penuh" data-medan="APP_URL"><label class="lbl">Alamat aplikasi (frontend)</label><div class="baris"><input class="input" name="APP_URL" value="' + esc(idn.APP_URL) + '" placeholder="https://username.github.io/bt-monthly-report"><button type="button" class="btn" data-aksi="pakaiUrl" data-u="' + esc(aplUrl) + '">Pakai alamat ini</button></div><span class="bantu">Wajib diisi agar tautan WhatsApp orang tua & QR verifikasi mengarah ke situs Anda.</span><span class="salah-t" hidden></span></div>' +
           f2('PREDIKAT', 'Batas predikat', false, 'Format A:86,B+:81,B:76,…') + f2('KATEGORI', 'Kategori rata-rata', false, 'Format Sangat Baik:86,Baik:76,…') + f2('SARAN_CATATAN', 'Saran cepat catatan', true, 'Pisahkan dengan tanda |') +
           '<div class="medan penuh"><label class="saklar"><input type="checkbox" name="PERINGKAT_ORTU"' + (idn.PERINGKAT_ORTU !== 'TIDAK' ? ' checked' : '') + '> Tampilkan peringkat kelas di raport PDF, portal &amp; pesan WhatsApp orang tua</label><span class="bantu">Wali kelas &amp; Superadmin selalu melihat peringkat di Dashboard dan Leger. Raport yang sudah terbit tetap memakai peringkat saat diterbitkan.</span></div></div>' +
-          '<div class="grid-form"><div><label class="lbl">Logo sekolah</label><div class="baris"><span class="gbr-aset" data-pv="logo">' + (info.logo && Cetak.aset.logo ? '<img src="' + Cetak.aset.logo + '" alt="">' : ikon('image', 'b')) + '</span><span class="tumpuk" style="gap:8px"><label class="btn kecil">' + ikon('upload', 'k') + ' Pilih gambar<input type="file" accept="image/png,image/jpeg" data-gbr="logo" hidden></label>' + (info.logo ? '<button type="button" class="btn kecil teks" data-aksi="hapusGbr" data-j="logo">Hapus logo</button>' : '') + '</span></div></div>' +
-          '<div><label class="lbl">Tanda tangan kepala sekolah</label><div class="baris"><span class="gbr-aset" data-pv="ttd">' + (info.ttd && Cetak.aset.ttd ? '<img src="' + Cetak.aset.ttd + '" alt="">' : ikon('signature', 'b')) + '</span><span class="tumpuk" style="gap:8px"><label class="btn kecil">' + ikon('upload', 'k') + ' Pilih gambar<input type="file" accept="image/png,image/jpeg" data-gbr="ttd" hidden></label><small class="redup">PNG latar transparan. Hanya tampil pada raport terbit.</small></span></div></div></div>' +
-          '<div class="baris"><button class="btn biru kanan">' + ikon('save') + ' Simpan Identitas</button></div></form>');
-        var gbr = {};
-        Cetak.muatAset().then(function (a) { ['logo', 'ttd'].forEach(function (j) { var pv = ctx.el.querySelector('[data-pv="' + j + '"]'); if (pv && a[j] && !gbr[j]) pv.innerHTML = '<img src="' + a[j] + '" alt="">'; }); });
-        ctx.on('change', '[data-gbr]', function (inp) { var j = inp.getAttribute('data-gbr'); kecilkanGambar(inp.files[0], j === 'logo' ? 256 : 480).then(function (u) { gbr[j] = u; ctx.el.querySelector('[data-pv="' + j + '"]').innerHTML = '<img src="' + u + '" alt="">'; }, tampilGalat); });
+          '<div class="baris"><button class="btn biru kanan">' + ikon('save') + ' Simpan Identitas</button></div></form>' +
+          '<hr class="pisah"><h3 style="font-size:18px;margin:0 0 4px">Logo, Tanda Tangan &amp; Stempel</h3><p class="redup kecil" style="margin:0 0 14px">Tersimpan langsung saat gambar dipilih. TTD &amp; stempel wali kelas diatur per kelas di Raport Bulanan → Logo, TTD &amp; Stempel.</p>' + panelAset(ctx, '', { hanyaSekolah: true }));
         aksi.pakaiUrl = function (b) { ctx.el.querySelector('[name=APP_URL]').value = b.getAttribute('data-u'); };
-        aksi.hapusGbr = function (b) { gbr[b.getAttribute('data-j')] = ''; ctx.el.querySelector('[data-pv="' + b.getAttribute('data-j') + '"]').innerHTML = ikon('image', 'b'); };
         ctx.on('submit', '[data-f="id"]', function (f, e) {
           e.preventDefault(); var data = {}; $$('input[name]', f).forEach(function (i) { data[i.name] = i.type === 'checkbox' ? i.checked : i.value; });
-          var p = { data: data }; if (gbr.logo !== undefined) p.logo = gbr.logo; if (gbr.ttd !== undefined) p.ttd = gbr.ttd;
+          var p = { data: data };
           var b = f.querySelector('button.biru'); b.classList.add('memuat');
-          T('sistem.identitas.simpan', p).then(function () { return Sesi.muatBoot(); }).then(function () { Cetak.aset = { logo: '', ttd: '' }; Data.tandaiBasi('sekolah.aset'); Shell.siap = false; segar('Identitas sekolah disimpan'); }, function (er) { b.classList.remove('memuat'); tandaiSalah(f, er.fields); tampilGalat(er); });
+          T('sistem.identitas.simpan', p).then(function () { return Sesi.muatBoot(); }).then(function () { Data.tandaiBasi('sekolah.aset'); Shell.siap = false; segar('Identitas sekolah disimpan'); }, function (er) { b.classList.remove('memuat'); tandaiSalah(f, er.fields); tampilGalat(er); });
         });
       } else if (st.tab === 'kunci') {
         isi = kartu('lock', 'oranye', 'Kunci Raport', 'Daftar raport kelas-bulan yang telah terbit dan terkunci dari perubahan nilai.',
@@ -680,7 +762,7 @@ Router.daftar('sistem', {
         isi = kartu('file-cog', '', 'Template Raport (PDF Arsip)', 'Pilih mesin pembuat PDF raport yang disimpan ke Google Drive.',
           '<form data-f="tpl" class="tumpuk"><label class="saklar"><input type="radio" name="engine" value="html"' + (tp.engine !== 'docs' ? ' checked' : '') + '> Bawaan (HTML → PDF, cepat, mengikuti desain aplikasi)</label>' +
           '<label class="saklar"><input type="radio" name="engine" value="docs"' + (tp.engine === 'docs' ? ' checked' : '') + '> Template Google Docs (kop & tata letak didesain sendiri)</label>' +
-          '<div class="medan" data-medan="docId"><label class="lbl">ID / tautan Google Docs template</label><input class="input" name="docId" value="' + esc(tp.docId) + '" placeholder="https://docs.google.com/document/d/…"><span class="bantu">Penanda: {{NAMA}} {{NIS}} {{KELAS}} {{PERIODE}} {{RATA}} {{KATEGORI}} {{SAKIT}} {{IZIN}} {{ALPA}} {{HADIR}} {{CATATAN}} {{TANGGAL}} {{KEPALA_SEKOLAH}} {{WALI_KELAS}} {{QR}} {{LOGO}} {{TTD_KEPSEK}} · baris tabel: {{M_NO}} {{M_NAMA}} {{M_NILAI}} {{M_PREDIKAT}}</span><span class="salah-t" hidden></span></div>' +
+          '<div class="medan" data-medan="docId"><label class="lbl">ID / tautan Google Docs template</label><input class="input" name="docId" value="' + esc(tp.docId) + '" placeholder="https://docs.google.com/document/d/…"><span class="bantu">Klik <b>Buat Template Contoh</b> untuk mendapatkan template 2 lembar siap ubah di Google Drive. Penanda utama: {{NAMA}} {{NIS}} {{KELAS}} {{PERIODE}} {{SEMESTER}} {{TAHUN_PELAJARAN}} {{KONSENTRASI}} {{NILAI_LHBS}} {{TOTAL_NILAI}} {{RATA}} {{RANKING}} {{JUMLAH_SISWA}} {{SAKIT}} {{IZIN}} {{ALPA}} {{TERLAMBAT}} {{TIDAK_PR}} {{BOLOS}} {{TUNGGAKAN_SPP}} {{LES1_MAPEL}}…{{LES4_B}} {{OSIS1_KEGIATAN}}…{{OSIS3_PREDIKAT}} {{KELAKUAN}} {{KERAJINAN}} {{KERAPIHAN}} {{CATATAN}} {{TANGGAL}} {{KEPALA_SEKOLAH}} {{WALI_KELAS}} · gambar: {{LOGO_KIRI}} {{LOGO_KANAN}} {{TTD_KEPSEK}} {{STEMPEL_KEPSEK}} {{TTD_WALI}} {{STEMPEL_WALI}} {{QR}} · baris tabel: {{M_NO}} {{M_NAMA}} {{M_NILAI}} {{M_PREDIKAT}}</span><span class="salah-t" hidden></span></div>' +
           '<div class="baris wrap"><button type="button" class="btn" data-aksi="pindaiTpl">' + ikon('scan-search') + ' Pindai Template</button><button type="button" class="btn" data-aksi="contohTpl">' + ikon('file-plus') + ' Buat Template Contoh</button><button class="btn biru kanan">' + ikon('save') + ' Simpan</button></div></form>' +
           (pd ? '<div class="tumpuk" style="margin-top:18px;gap:10px"><b>' + esc(pd.nama) + '</b><div>Dikenal: ' + (pd.dikenal.map(function (k) { return '<span class="pil hijau" style="margin:2px">' + esc(k) + '</span>'; }).join('') || '-') + '</div>' + (pd.asing.length ? '<div>Tidak dikenal: ' + pd.asing.map(function (k) { return '<span class="pil merah" style="margin:2px">' + esc(k) + '</span>'; }).join('') + '</div>' : '') + (pd.kurang.length ? '<div class="info oranye">' + ikon('triangle-alert') + '<span>Disarankan menambah: ' + pd.kurang.map(esc).join(', ') + '</span></div>' : '<div class="info hijau">' + ikon('circle-check') + '<span>Template lengkap.</span></div>') + '</div>' : ''));
         aksi.pindaiTpl = function (b) { var id = ctx.el.querySelector('[name=docId]').value.trim(); b.classList.add('memuat'); T('sistem.template.pindai', { docId: id }).then(function (r) { st.pindai = r; Router.tampilkan({ diam: true }); }, function (e2) { b.classList.remove('memuat'); tandaiSalah(ctx.el, e2.fields); tampilGalat(e2); }); };

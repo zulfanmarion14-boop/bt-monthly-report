@@ -2,7 +2,7 @@
  * hanya penyimpanan (memori + localStorage), sesi, WhatsApp, Drive, dan PDF yang disimulasikan. */
 'use strict';
 var DemoServer = (function () {
-  var KUNCI = 'bt_demo_db_v3', tabel = {}, versi = {}, grupMemo = {}, idxMemo = {}, props = { WA_PROVIDER: 'Fonnte', WA_SENDER: '6281234567890' }, aset = {}, cadangan = [], nq = 0, rev = {};
+  var KUNCI = 'bt_demo_db_v4', tabel = {}, versi = {}, grupMemo = {}, idxMemo = {}, props = { WA_PROVIDER: 'Fonnte', WA_SENDER: '6281234567890' }, aset = {}, cadangan = [], nq = 0, rev = {};
   function buatTabel(t) { tabel[t] = []; versi[t] = 1; }
   function simpan() { try { localStorage.setItem(KUNCI, JSON.stringify({ tabel: tabel, props: props, aset: aset, cadangan: cadangan.slice(0, 3), rev: rev })); } catch (e) { } }
   function naik(t) { versi[t] = (versi[t] || 0) + 1; delete grupMemo[t]; delete idxMemo[t]; }
@@ -66,7 +66,7 @@ var DemoServer = (function () {
       info: function () { var t = props.FONNTE_TOKEN || ''; return { provider: props.WA_PROVIDER || 'Fonnte', sender: props.WA_SENDER || '', apiKey: t ? t.slice(0, 4) + '••••••' + t.slice(-3) : '', ada: !!t || true, terakhirUji: props.WA_TERAKHIR_UJI || '', status: props.WA_STATUS || 'Terhubung (simulasi)' }; },
       simpan: function (o) { Object.keys(o).forEach(function (k) { if (o[k] === '__HAPUS__') delete props[k]; else if (o[k]) props[k] = String(o[k]); }); }
     },
-    aset: { simpan: function (j, url) { var id = 'aset-' + j + '-' + Date.now(); aset[id] = url; return id; }, ambil: function (id) { return aset[id] || ''; } },
+    aset: { simpan: function (j, url, lama) { if (lama) delete aset[lama]; var id = 'aset-' + j + '-' + Date.now(); aset[id] = url; return id; }, ambil: function (id) { return aset[id] || ''; } },
     backup: {
       buat: function (label) { var b = { id: 'bak-' + Date.now(), nama: 'Backup BT Monthly Report ' + CC.u.waktu() + ' (' + label + ')', waktu: CC.u.waktu(), isi: JSON.stringify(tabel) }; cadangan.unshift(b); cadangan = cadangan.slice(0, 5); return { id: b.id, nama: b.nama, waktu: b.waktu }; },
       daftar: function () { return cadangan.map(function (b) { return { id: b.id, nama: b.nama, waktu: b.waktu }; }); },

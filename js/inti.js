@@ -352,6 +352,7 @@ var Router = {
       clearTimeout(sk); ctx._selesai = true;
       if (ctx.basi()) return;
       isi.innerHTML = ''; isi.appendChild(ctx.el); isi.classList.remove('memuat-ulang');
+      if (polos || def.polos) isi.insertAdjacentHTML('beforeend', Tema.hakCipta());   // halaman masuk, portal orang tua, verifikasi
       window.scrollTo(0, gulir);
       ctx._nanti.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
     }, function (err) {
@@ -385,7 +386,8 @@ var Router = {
 var Tema = {
   KUNCI: 'bt_tampilan', aktif: null,
   bawaan: { warna: { utama: '#0B2D5E', aksen: '#1F5FAD', sorot: '#F2B705', latar: '#F4F7FB' }, sudut: 'sedang', huruf: 'jakarta', namaApp: 'BINTANG TIMUR', subApp: 'STUDENT MONTHLY REPORT',
-    login: { judul: 'Masuk ke Raport Bulanan', sambut: 'Pilih halaman sesuai tugas Anda.', kaki: 'Raport bulanan · Grafik perkembangan · Notifikasi orang tua' }, sambutDashboard: 'Selamat Datang', menu: {} },
+    login: { judul: 'Masuk ke Raport Bulanan', sambut: 'Pilih halaman sesuai tugas Anda.', kaki: 'Raport bulanan · Grafik perkembangan · Notifikasi orang tua' }, sambutDashboard: 'Selamat Datang',
+    hakCipta: '© {tahun} AT Digital Innovation\nDeveloped by Andhika Tambunan\nAll Rights Reserved.', tampilHakCipta: true, menu: {} },
   HURUF: { jakarta: "'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif", sistem: "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
     serif: "Georgia, Cambria, 'Times New Roman', serif", bulat: "ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Plus Jakarta Sans', system-ui, sans-serif" },
   SUDUT: { kecil: [8, 7, 6], sedang: [16, 12, 10], besar: [22, 16, 14] },
@@ -421,7 +423,13 @@ var Tema = {
     if (lama && hashData(lama) === hashData(t)) { if (!Tema.aktif) Tema.terapkan(t); return false; }
     Tema.terapkan(t, true); return true;
   },
-  teks: function (k) { var t = Tema.aktif || Tema.lengkap(null); return k.split('.').reduce(function (o, x) { return o ? o[x] : ''; }, t) || ''; }
+  teks: function (k) { var t = Tema.aktif || Tema.lengkap(null); return k.split('.').reduce(function (o, x) { return o ? o[x] : ''; }, t) || ''; },
+  /* Catatan kaki hak cipta (teks diatur Superadmin; {tahun} = tahun berjalan). Tampil di semua halaman termasuk portal orang tua. */
+  hakCipta: function () {
+    var t = Tema.aktif || Tema.lengkap(null); if (t.tampilHakCipta === false) return '';
+    var baris = String(t.hakCipta || '').replace(/\{tahun\}/g, new Date().getFullYear()).split(/\r?\n/).filter(function (x) { return x.trim(); });
+    return baris.length ? '<footer class="hak-cipta">' + baris.map(function (x, i) { return '<p' + (i ? '' : ' class="utama"') + '>' + esc(x) + '</p>'; }).join('') + '</footer>' : '';
+  }
 };
 
 /* ============================================================ KERANGKA APLIKASI */
@@ -440,7 +448,7 @@ var Shell = {
       '<button class="pilih-bulan" data-bulan aria-haspopup="menu">' + ikon('calendar-days') + '<span class="bln-panjang" data-bulan-l></span><span class="bln-pendek" data-bulan-p></span>' + ikon('chevron-down', 'k') + '</button>' +
       '<button class="lonceng" data-lonceng aria-label="Notifikasi">' + ikon('bell') + '<span class="titik" hidden></span></button>' +
       '<button class="akun" data-akun aria-haspopup="menu"><span class="avatar">' + esc(me.inisial) + '</span><div><b>' + esc(me.peranLabel) + '</b><small data-akun-sub></small></div>' + ikon('chevron-down', 'k') + '</button></header>' +
-      '<div data-banner></div><main id="isi" tabindex="-1"></main></div></div>' +
+      '<div data-banner></div><main id="isi" tabindex="-1"></main>' + Tema.hakCipta() + '</div></div>' +
       '<nav class="bottomnav" aria-label="Menu bawah">' + hp.map(function (m) { return '<a href="#/' + m.id + '" data-m="' + m.id + '">' + ikon(m.ikon) + '<span>' + esc(m.pendek) + '</span></a>'; }).join('') +
       (lain.length ? '<button data-lainnya>' + ikon('ellipsis') + '<span>Lainnya</span></button>' : '') + '</nav>';
     Shell.siap = true;

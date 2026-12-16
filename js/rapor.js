@@ -37,7 +37,7 @@ CC.raporHtml = (function () {
     '.rp-idn .lb2{width:38mm;color:#4A5568}',
     '.rp-idn .ti{width:3mm}',
     '.rp-idn b{font-weight:bold}',
-    '.rp-lhbs{display:inline-block;background:SOROT;border:1px solid AKSEN;color:AKSEN;font-weight:bold;padding:0 7px;border-radius:4px}',
+    '.rp-lhbs{display:inline-block;min-width:20mm;min-height:4.6mm;background:SOROT;border:1px solid AKSEN;color:AKSEN;font-weight:bold;padding:0 7px;border-radius:4px;vertical-align:middle}',
     '.rp-t th,.rp-t td{border:.8px solid #3B4252;padding:4.2px 7px}',
     '.rp-t.longgar td{padding:6.2px 8px;font-size:10.4pt}',
     '.rp-t th{background:AKSEN;color:#fff;font-size:9pt;font-weight:bold;text-align:center}',
@@ -58,8 +58,11 @@ CC.raporHtml = (function () {
     '.rp-cat{border:.8px solid #3B4252;min-height:30mm;padding:7px 9px;line-height:1.5;font-size:9.6pt}',
     '.rp-tgl{text-align:right;margin:12px 0 2px;font-size:10pt}',
     '.rp-ttd td{text-align:center;vertical-align:top;font-size:10pt;padding:0 4px}',
-    '.rp-ttd .ruang{height:19mm}',
-    '.rp-ttd .ruang img{max-height:18mm;max-width:40mm}',
+    '.rp-ttd .ruang{height:20mm;position:relative;text-align:center}',
+    '.rp-ttd .ruang .ttd{max-height:18mm;max-width:40mm;position:relative;z-index:2}',
+    '.rp-ttd .ruang .stp{position:absolute;left:50%;top:50%;width:25mm;height:25mm;margin:-12.5mm 0 0 -24mm;object-fit:contain;opacity:.88;z-index:1}',
+    '.rp.server .rp-ttd .ruang .stp{position:static;margin:0 2mm 0 0;width:17mm;height:17mm;vertical-align:middle}',
+    '.rp.server .rp-ttd .ruang .ttd{position:static;vertical-align:middle}',
     '.rp-ttd .nama{font-weight:bold;text-decoration:underline}',
     '.rp-ttd .nip{font-size:8.5pt;color:#4A5568}',
     '.rp-ttd .titik{color:#8A94A6;letter-spacing:1px}',
@@ -92,7 +95,8 @@ CC.raporHtml = (function () {
   };
 
   var lembar1 = function (m, o) {
-    var f = m.format, sk = m.sekolah, aksen = o.aksen, prd = !!f.kolomPredikat;
+    var f = m.format, sk = m.sekolah, aksen = o.aksen, prd = !!f.kolomPredikat, lbRata = f.labelRata || 'Rata-rata';
+    var lhbs = m.lhbs !== undefined ? m.lhbs : (m.l2 && m.l2.lhbs) || '';                    // diisi sendiri oleh wali kelas
     var kelompok = [['Umum', f.kelompok.Umum], ['Kejuruan', f.kelompok.Kejuruan]], kol = prd ? 4 : 3;
     var badan = kelompok.map(function (k) {
       var isi = m.mapel.filter(function (x) { return (x.kelompok === 'Umum' ? 'Umum' : 'Kejuruan') === k[0]; });
@@ -102,19 +106,19 @@ CC.raporHtml = (function () {
           '<td class="c" style="width:24mm;font-weight:bold">' + angka(x.nilai) + '</td>' + (prd ? '<td class="c" style="width:22mm">' + esc(x.predikat) + '</td>' : '') + '</tr>';
       }).join('');
     }).join('');
-    var rank = m.peringkatAktif === false ? '' : '<div class="rp-rank"><span class="kat">' + esc(f.labelLhbs) + ': <b style="font-size:11pt">' + satuDesimal(m.rata) + '</b> · ' + esc(m.kategori || '-') + '</span>' +
+    var rank = m.peringkatAktif === false ? '' : '<div class="rp-rank"><span class="kat">' + esc(lbRata) + ': <b style="font-size:11pt">' + satuDesimal(m.rata) + '</b> · ' + esc(m.kategori || '-') + '</span>' +
       esc(f.labelRanking) + ' : <b>' + (m.peringkat ? m.peringkat.ke : '–') + '</b> dari <b>' + esc(m.peringkat ? m.peringkat.dari : (m.jumlahSiswa || '–')) + '</b> siswa.</div>';
     return '<div class="rp-hal">' + (m.terbit ? '' : (o.server ? '<div class="rp-draf-pita">DRAF — BELUM DITERBITKAN</div>' : '<div class="rp-draf">DRAF</div>')) +
       '<table class="rp-kop"><tr><td class="lg">' + (o.logo ? '<img src="' + o.logo + '" alt="">' : (o.lambang || '')) + '</td><td class="kt">' +
       (sk.yayasan ? '<div class="yy">' + esc(String(sk.yayasan).toUpperCase()) + '</div>' : '') + '<div class="nm">' + esc(String(sk.nama || '').toUpperCase()) + '</div>' +
-      '<div class="al">' + esc(sk.alamat || '') + (sk.telepon ? ' • Telp. ' + esc(sk.telepon) : '') + '</div></td><td class="lg"></td></tr></table><div class="rp-garis"></div>' +
+      '<div class="al">' + esc(sk.alamat || '') + (sk.telepon ? ' • Telp. ' + esc(sk.telepon) : '') + '</div></td><td class="lg">' + (o.logoKanan ? '<img src="' + o.logoKanan + '" alt="">' : '') + '</td></tr></table><div class="rp-garis"></div>' +
       '<div class="rp-judul"><b>' + esc(f.judul) + '</b><span>' + esc(isiPola(f.subjudul, { bulan: m.periode, semester: m.semester, ta: m.ta })) + '</span></div>' +
       '<table class="rp-idn"><tr><td class="lb">Nama</td><td class="ti">:</td><td><b>' + esc(m.siswa.nama) + '</b></td><td class="lb2">' + esc(f.labelKonsentrasi) + '</td><td class="ti">:</td><td><b>' + esc(m.konsentrasi || '-') + '</b></td></tr>' +
-      '<tr><td class="lb">NIS / NISN</td><td class="ti">:</td><td><b>' + esc(m.siswa.nis || '-') + (m.siswa.nisn ? ' / ' + esc(m.siswa.nisn) : '') + '</b></td><td class="lb2">' + esc(f.labelLhbs) + '</td><td class="ti">:</td><td><span class="rp-lhbs">' + satuDesimal(m.rata) + '</span></td></tr>' +
+      '<tr><td class="lb">NIS / NISN</td><td class="ti">:</td><td><b>' + esc(m.siswa.nis || '-') + (m.siswa.nisn ? ' / ' + esc(m.siswa.nisn) : '') + '</b></td><td class="lb2">' + esc(f.labelLhbs) + '</td><td class="ti">:</td><td><span class="rp-lhbs">' + esc(lhbs) + '</span></td></tr>' +
       '<tr><td class="lb">Kelas</td><td class="ti">:</td><td><b>' + esc(m.kelas.nama) + '</b></td><td class="lb2">Semester</td><td class="ti">:</td><td><b>' + esc(m.semester) + ' · ' + esc(m.ta) + '</b></td></tr></table>' +
       '<table class="rp-t' + (m.mapel.length <= 16 ? ' longgar' : '') + '"><thead><tr><th style="width:11mm">No</th><th>Mata Pelajaran</th><th style="width:24mm">Angka</th>' + (prd ? '<th style="width:22mm">Predikat</th>' : '') + '</tr></thead><tbody>' + badan +
       '<tr class="jml"><td colspan="2" style="text-align:right">' + esc(f.labelTotal) + '</td><td class="c">' + angka(m.total) + '</td>' + (prd ? '<td></td>' : '') + '</tr>' +
-      '<tr class="jml"><td colspan="2" style="text-align:right" class="lhbs">' + esc(f.labelLhbs) + ' (Rata-rata)</td><td class="c lhbs">' + satuDesimal(m.rata) + '</td>' + (prd ? '<td class="c lhbs">' + esc(m.kategori || '-') + '</td>' : '') + '</tr>' +
+      '<tr class="jml"><td colspan="2" style="text-align:right" class="lhbs">' + esc(lbRata) + '</td><td class="c lhbs">' + satuDesimal(m.rata) + '</td>' + (prd ? '<td class="c lhbs">' + esc(m.kategori || '-') + '</td>' : '') + '</tr>' +
       '</tbody></table>' + rank +
       '<div class="rp-kaki">' + esc(m.siswa.nama) + ' · ' + esc(m.kelas.nama) + ' · ' + esc(m.periode) + '<span>Lembar 1 dari 2</span></div></div>';
   };
@@ -160,8 +164,9 @@ CC.raporHtml = (function () {
 
     var kolTtd = [];
     if (f.ttdOrtu) kolTtd.push('<td><div>&nbsp;</div><div>Orangtua/Wali</div><div class="ruang"></div><div class="nama">' + (m.siswa.ortu ? esc(m.siswa.ortu) : '<span class="titik">( .............................. )</span>') + '</div></td>');
-    kolTtd.push('<td><div>Mengetahui,</div><div>Kepala Sekolah</div><div class="ruang">' + (o.ttd && m.terbit ? '<img src="' + o.ttd + '" alt="">' : '') + '</div><div class="nama">' + esc(sk.kepsek || '-') + '</div><div class="nip">NIP. ' + esc(sk.nipKepsek || '-') + '</div></td>');
-    kolTtd.push('<td><div>&nbsp;</div><div>Wali Kelas</div><div class="ruang"></div><div class="nama">' + esc(m.kelas.wali || '-') + '</div><div class="nip">NIP. ' + esc(m.kelas.nipWali || '-') + '</div></td>');
+    var ruang = function (ttd, stp) { return '<div class="ruang">' + (stp ? '<img class="stp" src="' + stp + '" alt="">' : '') + (ttd ? '<img class="ttd" src="' + ttd + '" alt="">' : '') + '</div>'; };
+    kolTtd.push('<td><div>Mengetahui,</div><div>Kepala Sekolah</div>' + ruang(o.ttd, o.stempel) + '<div class="nama">' + esc(sk.kepsek || '-') + '</div><div class="nip">NIP. ' + esc(sk.nipKepsek || '-') + '</div></td>');
+    kolTtd.push('<td><div>&nbsp;</div><div>Wali Kelas</div>' + ruang(o.ttdWali, o.stempelWali) + '<div class="nama">' + esc(m.kelas.wali || '-') + '</div><div class="nip">NIP. ' + esc(m.kelas.nipWali || '-') + '</div></td>');
     var ver = m.kode
       ? '<table class="rp-ver"><tr><td class="q">' + (o.qr ? o.qr(m.url || m.kode) : '') + '</td><td>Raport ini diterbitkan secara elektronik oleh ' + esc(sk.nama || '') + '. Pindai kode QR untuk memeriksa keasliannya.<br>Kode verifikasi: <b style="font-family:monospace;color:#141B2D">' + esc(m.kode) + '</b></td></tr></table>'
       : '<table class="rp-ver"><tr><td>Kode QR verifikasi keaslian dicetak setelah raport diterbitkan.</td></tr></table>';
@@ -175,7 +180,7 @@ CC.raporHtml = (function () {
 
   return {
     gaya: gaya,
-    /* Dua lembar sebagai potongan HTML. opsi: { logo, ttd, lambang, qr(teks)→html, aksen, centang, server } */
+    /* Dua lembar sebagai potongan HTML. opsi: { logo, logoKanan, ttd, stempel, ttdWali, stempelWali, lambang, qr(teks)→html, aksen, centang, server } */
     lembar: function (m, opsi) { var o = opsi || {}; return '<div class="rp ' + (o.server ? 'server' : 'layar') + '">' + lembar1(m, o) + lembar2(m, o) + '</div>'; },
     satu: function (m, opsi) { var o = opsi || {}; return '<div class="rp ' + (o.server ? 'server' : 'layar') + '">' + lembar1(m, o) + '</div>'; },
     dua: function (m, opsi) { var o = opsi || {}; return '<div class="rp ' + (o.server ? 'server' : 'layar') + '">' + lembar2(m, o) + '</div>'; },

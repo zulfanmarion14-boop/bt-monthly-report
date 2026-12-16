@@ -2,11 +2,12 @@
  * (CC.raporHtml, dari backend/Rapor_Html.gs), QR verifikasi, cetak tabel, dan Leger kelas (A4 lanskap + Excel). */
 'use strict';
 var Cetak = {
-  aset: { logo: '', ttd: '' },
-  muatAset: function () {
-    var sk = Sesi.boot && Sesi.boot.sekolah;
-    if (!sk || (!sk.logo && !sk.ttd)) return Promise.resolve(Cetak.aset);
-    return Q('sekolah.aset', {}).then(function (a) { Cetak.aset = a || Cetak.aset; return Cetak.aset; }, function () { return Cetak.aset; });
+  aset: { logo: '', logoKanan: '', ttd: '', stempel: '', ttdWali: '', stempelWali: '' },
+  /* Logo kiri/kanan, TTD & stempel kepala sekolah (sekolah) + TTD & stempel wali kelas (kelas). Satu panggilan, di-cache. */
+  muatAset: function (kelas) {
+    if (!Sesi.boot) return Promise.resolve(Cetak.aset);
+    kelas = kelas === undefined ? (Sesi.me && Sesi.me.peran !== 'OT' ? S.kelas : '') : kelas;
+    return Q('sekolah.aset', kelas ? { kelas: kelas } : {}).then(function (a) { Cetak.aset = a || Cetak.aset; return Cetak.aset; }, function () { return Cetak.aset; });
   },
   basisUrl: function () {
     var u = (Sesi.boot && Sesi.boot.sekolah.appUrl) || (location.origin + location.pathname).replace(/index\.html$/, '');
@@ -27,8 +28,8 @@ var Cetak = {
       var v = r.nilai[m.id]; v = v === undefined || v === '' ? null : v; if (v !== null) { jml += +v; ada++; }
       return { no: i + 1, id: m.id, nama: m.lengkap, singkat: m.nama, kelompok: m.kelompok || 'Kejuruan', nilai: v, predikat: predikat(v), kkm: m.kkm };
     });
-    return { sekolah: sk, siswa: { id: r.id, nama: r.nama, nis: r.nis, nisn: r.nisn, ortu: r.ortu || '' }, kelas: { nama: d.kelas.nama, wali: d.kelas.waliNama, nipWali: d.kelas.waliNip },
-      bulan: d.bulan, periode: labelBulan(d.bulan), tanggal: (sk.kota ? sk.kota + ', ' : '') + d.tanggal, semester: d.semester || semesterDari(d.bulan), ta: d.ta, konsentrasi: d.kelas.jurusan || '',
+    return { sekolah: sk, siswa: { id: r.id, nama: r.nama, nis: r.nis, nisn: r.nisn, ortu: r.ortu || '' }, kelas: { id: d.kelas.id, nama: d.kelas.nama, wali: d.kelas.waliNama, nipWali: d.kelas.waliNip },
+      bulan: d.bulan, periode: labelBulan(d.bulan), tanggal: (sk.kota ? sk.kota + ', ' : '') + d.tanggal, semester: d.semester || semesterDari(d.bulan), ta: d.ta, konsentrasi: d.kelas.jurusan || '', lhbs: r.lhbs || '',
       format: Cetak.format(d.format), mapel: mapel, total: ada ? Math.round(jml * 10) / 10 : null, rata: r.rata, kategori: kategori(r.rata),
       absen: { s: r.s, i: r.i, a: r.a, he: r.he, hadir: r.hadir }, l2: { t: r.t || 0, pr: r.pr || 0, bolos: r.bolos || 0, spp: r.spp || 0, les: r.les || [], osis: r.osis || [], kp: r.kp || [] },
       catatan: r.catatan, terbit: r.terbit, kode: r.kode, url: r.kode ? Cetak.urlVerif(r.kode) : '',
@@ -38,14 +39,15 @@ var Cetak = {
   /* Model raport dari ortu.data */
   modelOrtu: function (o) {
     var b = Sesi.boot, sk = b.sekolah, d = o.detail;
-    return { sekolah: sk, siswa: o.siswa, kelas: { nama: o.kelas, wali: o.wali || '', nipWali: '' }, bulan: d.bulan, periode: d.periode, tanggal: d.tanggal || '',
+    return { sekolah: sk, siswa: o.siswa, kelas: { nama: o.kelas, wali: o.wali || '', nipWali: o.nipWali || '' }, bulan: d.bulan, periode: d.periode, tanggal: d.tanggal || '', lhbs: d.l2 ? d.l2.lhbs || '' : '',
       semester: d.semester, ta: d.ta, konsentrasi: d.konsentrasi, format: Cetak.format(d.format), total: d.total, l2: d.l2,
       mapel: d.mapel, rata: d.rata, kategori: d.kategori, absen: d.absen, catatan: d.catatan, terbit: true, kode: d.kode, url: d.kode ? Cetak.urlVerif(d.kode) : '',
       peringkat: d.peringkat || null, tampilPeringkat: !!d.peringkat, peringkatAktif: !!d.peringkat, jumlahSiswa: d.peringkat ? d.peringkat.dari : null };
   },
   opsi: function () {
     var a = Cetak.aset;
-    return { logo: a.logo, ttd: a.ttd, lambang: Shell.lambang().replace('#fff', (Tema.aktif && Tema.aktif.warna.utama) || '#0B2D5E'), qr: Cetak.qrSvg,
+    return { logo: a.logo, logoKanan: a.logoKanan, ttd: a.ttd, stempel: a.stempel, ttdWali: a.ttdWali, stempelWali: a.stempelWali,
+      lambang: Shell.lambang().replace('#fff', (Tema.aktif && Tema.aktif.warna.utama) || '#0B2D5E'), qr: Cetak.qrSvg,
       aksen: (Tema.aktif && Tema.aktif.warna.utama) || '#0B2D5E' };
   },
   /* Dua lembar A4 (lembar 1 hasil belajar, lembar 2 kegiatan & kepribadian) */
@@ -62,7 +64,7 @@ var Cetak = {
   /* Cetak satu/banyak raport (2 lembar per siswa). Bertahap per 8 siswa agar tampilan tetap responsif + modal progres. */
   raport: function (models, opsi) {
     opsi = opsi || {};
-    return Cetak.muatAset().then(function () {
+    return Cetak.muatAset(models[0].kelas.id !== undefined ? models[0].kelas.id : undefined).then(function () {
       var gaya = '@page { size: A4 portrait; margin: 0 } ' + CC.raporHtml.gaya(Cetak.opsi().aksen);
       if (models.length === 1 && !opsi.progres) return Cetak.cetakHTML(Cetak.a4(models[0]), gaya, models[0].siswa.nama + ' - Raport ' + models[0].periode);
       var batal = false, m = Modal.buka({ kunci: true, kelas: 'sedang', html: '<div class="modal-h"><span class="ik-kotak">' + ikon('printer') + '</span><div><h3 data-j>Menyiapkan 0/' + models.length + '…</h3><p>Mohon tunggu, sistem sedang menyusun raport 2 lembar kelas ' + esc(models[0].kelas.nama) + '.</p></div></div>' +
@@ -96,11 +98,18 @@ var Cetak = {
       baris.map(function (r) { return '<tr>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' +
       '<div style="font-size:8pt;color:#777;margin-top:8px">Dicetak ' + new Date().toLocaleString('id-ID') + ' · ' + baris.length + ' baris</div></div>', '@page { size: A4 landscape; margin: 8mm }', judul);
   },
+  /* Unduh PDF dari server; bila server tidak bisa membuat PDF (mode demo, atau terjadi galat), tetap bisa disimpan
+   * lewat dialog Cetak → "Simpan sebagai PDF" di browser dengan tata letak yang sama. */
   unduhRaport: function (s, bulan, cadangan) {
-    return T('raport.unduh', { s: s, bulan: bulan }).then(function (r) {
-      if (r.cetak || !r.b64) return cadangan ? Promise.resolve(cadangan()).then(function (m) { return Cetak.raport([m]); }) : null;
+    var lewatCetak = function (pesan) {
+      if (!cadangan) return pesan ? Promise.reject(pesan) : null;
+      if (pesan) toast('PDF server belum tersedia', 'Raport dibuka di dialog cetak — pilih "Simpan sebagai PDF". ' + (pesan.message || ''), 'awas', 7000);
+      return Promise.resolve(cadangan()).then(function (m) { return Cetak.raport([m]); });
+    };
+    return T('raport.unduh', { s: s, bulan: bulan }, { diam: !!cadangan }).then(function (r) {
+      if (r.cetak || !r.b64) return lewatCetak(null);
       unduhB64(r.b64, r.nama); toast('PDF diunduh', r.nama, 'ok');
-    });
+    }, function (e) { if (e && (e.code === 'FORBIDDEN' || e.code === 'AUTH_REQUIRED' || e.code === 'JARINGAN')) throw e; return lewatCetak(e); });
   }
 };
 function semesterDari(bulan) { return +String(bulan).slice(5, 7) >= 7 ? 'Ganjil' : 'Genap'; }
