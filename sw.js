@@ -1,6 +1,6 @@
 /* sw.js — Service worker PWA: aset statis cache-dulu + segarkan di latar; navigasi jaringan-dulu dengan cadangan offline.
  * Permintaan ke Google Apps Script / Google login TIDAK PERNAH di-cache. VERSI & ASET diperbarui oleh tools/build.js. */
-const VERSI = 'bt-1.2.0-dd6a135a';
+const VERSI = 'bt-1.2.0-e7072423';
 const ASET = [
   "./",
   "./index.html",
@@ -11,17 +11,17 @@ const ASET = [
   "./fonts/pjs-500.woff2",
   "./fonts/pjs-600.woff2",
   "./fonts/pjs-700.woff2",
-  "./css/app.css?v=1.2.0-dd6a135a",
-  "./js/config.js?v=1.2.0-dd6a135a",
-  "./js/ikon.js?v=1.2.0-dd6a135a",
-  "./js/qr.js?v=1.2.0-dd6a135a",
-  "./js/rapor.js?v=1.2.0-dd6a135a",
-  "./js/inti.js?v=1.2.0-dd6a135a",
-  "./js/xlsx.js?v=1.2.0-dd6a135a",
-  "./js/cetak.js?v=1.2.0-dd6a135a",
-  "./js/halaman.js?v=1.2.0-dd6a135a",
-  "./js/halaman2.js?v=1.2.0-dd6a135a",
-  "./js/mulai.js?v=1.2.0-dd6a135a"
+  "./css/app.css?v=1.2.0-e7072423",
+  "./js/config.js?v=1.2.0-e7072423",
+  "./js/ikon.js?v=1.2.0-e7072423",
+  "./js/qr.js?v=1.2.0-e7072423",
+  "./js/rapor.js?v=1.2.0-e7072423",
+  "./js/inti.js?v=1.2.0-e7072423",
+  "./js/xlsx.js?v=1.2.0-e7072423",
+  "./js/cetak.js?v=1.2.0-e7072423",
+  "./js/halaman.js?v=1.2.0-e7072423",
+  "./js/halaman2.js?v=1.2.0-e7072423",
+  "./js/mulai.js?v=1.2.0-e7072423"
 ];
 
 self.addEventListener('install', (e) => {

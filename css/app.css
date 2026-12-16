@@ -127,6 +127,30 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
 .stat.ungu { background: var(--s-ungu); } .stat.ungu .ik, .stat.ungu b { color: var(--t-ungu); }
 .stat.merah { background: var(--s-merah); } .stat.merah b, .stat.merah .ik { color: var(--merah); }
 .stat.klik { cursor: pointer; } .stat.klik:hover { filter: brightness(.98); }
+/* Dashboard: ringkasan bulan ini. Satu kartu langkah berikutnya (warna utama + sorot tema) dan dua angka pendukung. */
+.sapa .sapa-kecil { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--abu); }
+.sapa p b { color: var(--tinta); font-weight: 700; }
+.rk-wadah { container-type: inline-size; }
+.rk-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@container (max-width: 780px) { .rk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .rk.sorot { grid-column: 1 / -1; } }
+.rk { background: var(--putih); border: 1px solid var(--garis); border-radius: var(--r-m); padding: 20px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rk-lbl { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--abu); }
+.rk b { display: block; font-size: 36px; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; color: var(--navy); font-variant-numeric: tabular-nums; }
+.rk b small { font-size: 19px; font-weight: 600; color: var(--abu); margin-left: 2px; }
+.rk-bar { display: block; height: 8px; border-radius: 99px; background: var(--s-biru); overflow: hidden; margin-top: auto; } .rk-bar i { display: block; height: 100%; border-radius: 99px; background: var(--biru); }
+.rk-ket { font-size: 13.5px; color: var(--abu); }
+.rk-tren { display: inline-flex; align-items: center; gap: 6px; margin-top: auto; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.rk-tren .i { flex: none; } .rk-tren.naik { color: var(--t-hijau); } .rk-tren.turun { color: var(--merah); } .rk-tren.datar { color: var(--abu); }
+.rk.sorot { background: var(--navy); border-color: var(--navy); color: #fff; padding: 22px 24px; justify-content: space-between; gap: 16px; }
+.rk.sorot .rk-lbl { color: var(--emas); font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.rk.sorot h2 { font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; color: #fff; margin: 8px 0 4px; }
+.rk.sorot p { margin: 0; font-size: 14.5px; line-height: 1.5; color: rgba(255, 255, 255, .8); }
+.rk-aksi { display: flex; flex-wrap: wrap; gap: 10px; }
+.rk-aksi .btn { min-height: 42px; padding: 0 16px; font-weight: 600; }
+.btn.rk-utama { background: var(--emas); border-color: var(--emas); color: var(--navy); } .btn.rk-utama:hover { filter: brightness(1.06); }
+.btn.rk-hantu { background: transparent; border-color: rgba(255, 255, 255, .38); color: #fff; } .btn.rk-hantu:hover { background: rgba(255, 255, 255, .1); }
+[data-daftar] { scroll-margin-top: calc(var(--topbar, 76px) + 16px); }
+@media (max-width: 767px) { .sapa .sapa-kecil { font-size: 14px; } .rk { padding: 16px; } .rk b { font-size: 30px; } .rk.sorot { padding: 18px; } .rk.sorot h2 { font-size: 19px; } .rk-aksi .btn { flex: 1 1 auto; } }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 20px; border-radius: var(--r-s); border: 1px solid var(--garis); background: #fff; color: var(--tinta); font-weight: 600; font-size: 15px; cursor: pointer; white-space: nowrap; text-decoration: none; transition: filter .15s, background .15s, border-color .15s, transform .05s; }
 .btn:hover { border-color: var(--biru); } .btn:active { transform: translateY(1px); }

@@ -290,6 +290,35 @@ function panelLaporan(d, r) {
     '<button class="btn utama blok besar" data-aksi="cetak">' + ikon('printer') + ' Cetak Raport (2 Lembar)</button>' +
     '<div class="baris" style="justify-content:center;margin-top:10px">' + ((Sesi.me.peran === 'WK' || Sesi.me.peran === 'SA') ? '<a class="btn teks kecil" href="#/catatan">' + ikon('clipboard-pen-line', 'k') + ' Isi lembar 2</a>' : '') + (r.terbit ? '<button class="btn teks kecil" data-aksi="unduh">' + ikon('file-down', 'k') + ' Unduh PDF</button>' : '') + '</div>';
 }
+/* Ringkasan bulan ini di dashboard: satu kartu "langkah berikutnya" (warna tema sekolah) + dua angka pendukung. */
+function ringkasanBulan(d, kosong, bisaInput) {
+  var jml = d.stat.jumlah, ok = d.stat.terisi, belum = d.stat.belum, pct = jml ? Math.round(ok / jml * 100) : 0, terbit = terkunci(d), kls = esc(d.kelas.nama);
+  var gi = d.grafik.map(function (g) { return g.bulan; }).indexOf(d.bulan), lalu = null;
+  for (var i = gi - 1; i >= 0; i--) if (d.grafik[i].nilai !== null && d.grafik[i].nilai !== undefined) { lalu = d.grafik[i]; break; }
+  var adaRata = !kosong && d.stat.rata !== null && d.stat.rata !== undefined && d.stat.rata !== '';
+  var beda = adaRata && lalu ? Math.round((d.stat.rata - lalu.nilai) * 10) / 10 : null;
+  var tren = !adaRata ? '<span class="rk-tren datar">Belum ada nilai</span>'
+    : beda === null ? '<span class="rk-tren datar">Bulan pertama tahun ajaran</span>'
+    : beda > 0 ? '<span class="rk-tren naik">' + ikon('trending-up', 'k') + ' Naik ' + fmtR(beda) + ' dari ' + namaBulan(lalu.bulan) + '</span>'
+    : beda < 0 ? '<span class="rk-tren turun">' + ikon('trending-down', 'k') + ' Turun ' + fmtR(-beda) + ' dari ' + namaBulan(lalu.bulan) + '</span>'
+    : '<span class="rk-tren datar">' + ikon('minus', 'k') + ' Sama dengan ' + namaBulan(lalu.bulan) + '</span>';
+  var a;
+  if (terbit) a = { ik: 'lock', lbl: 'Sudah terbit', judul: 'Raport ' + labelBulan(d.bulan) + ' sudah terbit', ket: 'Terkunci' + (d.status.waktu ? ' sejak ' + esc(d.status.waktu) : '') + '. Langkah berikutnya: kirim tautan raport ke orang tua.',
+    tombol: '<a class="btn rk-utama" href="#/wa">' + ikon('send') + ' Kirim WhatsApp</a>' };
+  else if (kosong) a = { ik: 'file-pen-line', lbl: 'Mulai bulan ini', judul: 'Belum ada nilai untuk ' + labelBulan(d.bulan), ket: bisaInput ? 'Mulai dari input nilai. Semua isian tersimpan otomatis.' : 'Menunggu wali kelas mengisi nilai kelas ' + kls + '.',
+    tombol: bisaInput ? '<a class="btn rk-utama" href="#/input">' + ikon('file-pen-line') + ' Mulai input nilai</a>' : '' };
+  else if (belum) a = { ik: 'clock', lbl: 'Perlu dilengkapi', judul: belum + ' siswa belum lengkap nilainya', ket: 'Lengkapi dulu agar raport kelas ' + kls + ' siap diterbitkan.',
+    tombol: (bisaInput ? '<a class="btn rk-utama" href="#/input">' + ikon('file-pen-line') + ' Isi nilai</a>' : '') + '<button class="btn rk-hantu" data-aksi="lihatBelum">' + ikon('users-round') + ' Lihat siswanya</button>' };
+  else a = { ik: 'circle-check', lbl: 'Siap diterbitkan', judul: 'Semua nilai sudah lengkap', ket: 'Periksa pratinjau raport, lalu terbitkan dari menu Raport Bulanan.',
+    tombol: '<a class="btn rk-utama" href="#/raport">' + ikon('clipboard-list') + ' Buka Raport Bulanan</a>' + (bisaInput ? '<a class="btn rk-hantu" href="#/catatan">' + ikon('file-text') + ' Isi lembar 2</a>' : '') };
+  var status = 'Kelas ' + kls + ' · ' + (terbit ? jml + ' siswa · <b>sudah terbit</b>' : kosong ? jml + ' siswa · belum ada nilai'
+    : '<b>' + ok + ' dari ' + jml + '</b> siswa lengkap' + (belum ? ' · ' + belum + ' belum diisi' : ' · siap diterbitkan'));
+  var html = '<div class="rk-wadah"><div class="rk-grid">' +
+    '<div class="rk sorot"><div><span class="rk-lbl">' + ikon(a.ik, 'k') + ' ' + a.lbl + '</span><h2>' + esc(a.judul) + '</h2><p>' + a.ket + '</p></div>' + (a.tombol ? '<div class="rk-aksi">' + a.tombol + '</div>' : '') + '</div>' +
+    '<div class="rk"><span class="rk-lbl">Nilai lengkap</span><b>' + ok + '<small>/' + jml + '</small></b><span class="rk-bar" role="img" aria-label="' + pct + ' persen siswa lengkap"><i style="width:' + pct + '%"></i></span><span class="rk-ket">' + pct + '% siswa</span></div>' +
+    '<div class="rk"><span class="rk-lbl">Rata-rata kelas</span><b>' + (adaRata ? fmtR(d.stat.rata) : '–') + '</b>' + tren + '</div></div></div>';
+  return { status: status, html: html };
+}
 Router.daftar('dashboard', {
   judul: 'Dashboard', muat: muatKelas, render: function (ctx) {
     if (!S.kelas) return kosongKelas(ctx);
@@ -298,8 +327,8 @@ Router.daftar('dashboard', {
       var st = hst('dashboard', { sel: null }), me = Sesi.me;
       var sel = d.rows.filter(function (r) { return r.id === st.sel; })[0] || d.rows[0];
       var kosong = !d.rows.some(function (r) { return r.terisi; });
-      var stat = function (w, ik, n, l, ke) { return '<div class="stat ' + w + (ke ? ' klik' : '') + '"' + (ke ? ' data-aksi="ke" data-ke="' + ke + '"' : '') + '><span class="ik">' + ikon(ik, 'b') + '</span><div><b>' + n + '</b><span>' + l + '</span></div></div>'; };
       var bisaInput = me.peran === 'WK' || me.peran === 'SA';
+      var ringkas = ringkasanBulan(d, kosong, bisaInput);
       var tabel = kosong ? '<div class="kosong"><div class="gbr">' + ikon('clipboard-list', 'b') + '</div><h3>Belum ada nilai untuk ' + labelBulan(d.bulan) + '</h3><p>Mulai input nilai perkembangan siswa kelas ' + esc(d.kelas.nama) + ' untuk bulan ini.</p>' + (bisaInput ? '<a class="btn biru" href="#/input">' + ikon('file-pen-line') + ' Mulai Input Nilai</a>' : '') + '</div>'
         : Tabel(ctx, { id: 'siswa', baris: d.rows, kartu: true, eksporLuar: true, klik: function (r) { st.sel = r.id; ctx.el.querySelector('[data-laporan]').innerHTML = panelLaporan(d, r); $$('[data-tabel="tb-siswa"] tr', ctx.el).forEach(function (tr) { tr.classList.toggle('pilih', tr.getAttribute('data-i') === String(d.rows.indexOf(r))); }); if (innerWidth < 1280) ctx.el.querySelector('[data-laporan]').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
           pilih: function (r) { return sel && r.id === sel.id; }, satuan: 'siswa', placeholder: 'Cari nama atau NIS…',
@@ -320,15 +349,20 @@ Router.daftar('dashboard', {
       var semua = d.semuaKelas ? '<div class="kartu"><div class="kartu-h"><span class="ik-kotak ungu">' + ikon('layers') + '</span><div><h3>Progres Semua Kelas</h3><p>' + labelBulan(d.bulan) + '</p></div></div><div class="kelas-list">' +
         d.semuaKelas.map(function (k) { var p = k.jumlah ? Math.round(k.terisi / k.jumlah * 100) : 0; return '<button class="kelas-baris' + (k.id === S.kelas ? ' aktif' : '') + '" data-aksi="pilihKelas" data-k="' + esc(k.id) + '"><span><b>' + esc(k.nama) + '</b> <small class="redup">' + esc(k.wali || 'tanpa wali') + '</small></span><span>' + (k.status === 'Terbit' ? '<span class="pil navy">' + ikon('lock') + ' Terbit</span>' : '<span class="kecil tebal">' + k.terisi + '/' + k.jumlah + '</span>') + '</span><span class="bar"><i class="' + (p === 100 ? '' : p >= 50 ? 'kuning' : 'merah') + '" style="width:' + p + '%"></i></span></button>'; }).join('') + '</div></div>' : '';
       ctx.el.innerHTML = '<div class="dua-kolom"><div class="tumpuk r">' +
-        '<div class="kepala sapa" style="margin:0"><div><h1 class="garis">' + esc(Tema.teks('sambutDashboard')) + ', ' + esc(me.peranLabel) + '</h1><p>' + (me.peran === 'WK' ? 'Kelola perkembangan belajar dan raport bulanan siswa kelas Anda.' : 'Pantau perkembangan belajar dan raport bulanan setiap kelas.') + '</p></div><div class="aksi">' + badgeKelas() + '</div></div>' +
-        '<div class="stat-grid">' + stat('biru', 'users', d.stat.jumlah, 'Jumlah Siswa', 'siswa') + stat('hijau', 'clipboard-check', d.stat.terisi, 'Raport Terisi') + stat('oranye', 'clock', d.stat.belum, 'Belum Terisi', bisaInput && d.stat.belum ? 'input' : '') + stat('ungu', 'chart-column', fmtR(d.stat.rata), 'Rata-rata Kelas') + '</div>' +
+        '<div class="kepala sapa" style="margin:0"><div><p class="sapa-kecil">' + esc(Tema.teks('sambutDashboard')) + ', ' + esc(me.nama || me.peranLabel) + '</p><h1 class="garis">Raport ' + labelBulan(d.bulan) + '</h1><p>' + ringkas.status + '</p></div><div class="aksi">' + badgeKelas() + '</div></div>' +
+        ringkas.html +
         '<div class="kartu"><div class="kartu-h"><span class="ik-kotak">' + ikon('trending-up') + '</span><div><h2>Perkembangan Akademik Kelas</h2><p>Rata-rata nilai bulanan kelas ' + esc(d.kelas.nama) + '</p></div></div>' +
         (d.grafik.some(function (g) { return g.nilai !== null; }) ? grafikGaris(d.grafik.map(function (g) { return { label: namaBulan(g.bulan), nilai: g.nilai }; }), { id: 'dash' }) : '<div class="kosong" style="padding:24px"><p>Grafik tampil setelah ada nilai.</p></div>') + '</div>' +
-        '<div class="kartu"><div class="kartu-h"><span style="color:var(--biru)">' + ikon('users-round', 'b') + '</span><h2>Daftar Siswa – ' + esc(d.kelas.nama) + '</h2>' + pilStatus(d) + (kosong ? '' : '<div class="aksi">' + tombolEkspor('siswa') + '</div>') + '</div>' + tabel + '</div></div>' +
+        '<div class="kartu" data-daftar><div class="kartu-h"><span style="color:var(--biru)">' + ikon('users-round', 'b') + '</span><h2>Daftar Siswa – ' + esc(d.kelas.nama) + '</h2>' + pilStatus(d) + (kosong ? '' : '<div class="aksi">' + tombolEkspor('siswa') + '</div>') + '</div>' + tabel + '</div></div>' +
         '<div class="tumpuk r"><div class="kartu" data-laporan>' + panelLaporan(d, sel) + '</div>' + kartuPeringkat(d) +
         '<div class="panel-wa"><span class="ik">' + ikon('message-square-text', 'b') + '</span><div><h3>Notifikasi Orang Tua</h3><p>Kirim pemberitahuan raport bulanan ke orang tua/wali siswa melalui WhatsApp.</p><div class="baris" style="justify-content:flex-end"><a class="btn wa btn-hp-blok" href="#/wa">' + ikon('send') + ' Kirim Notifikasi</a></div></div></div>' + semua + '</div></div>';
       aksiDasar(ctx, d, {
         ke: function (b) { location.hash = '#/' + b.getAttribute('data-ke'); },
+        lihatBelum: function () {
+          var k = ctx.el.querySelector('[data-daftar]'), s = k && k.querySelector('select[data-k="st"]');
+          if (s && s.value !== 'Belum') { s.value = 'Belum'; s.dispatchEvent(new Event('change', { bubbles: true })); }
+          if (k) k.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        },
         leger: function () { Leger.buka(d); },
         pilihPk: function (b) { var r = d.rows.filter(function (x) { return x.id === b.getAttribute('data-s'); })[0]; if (!r) return; st.sel = r.id; ctx.el.querySelector('[data-laporan]').innerHTML = panelLaporan(d, r); },
         pilihKelas: function (b) { S.set('kelas', b.getAttribute('data-k')); },

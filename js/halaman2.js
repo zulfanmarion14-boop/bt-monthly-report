@@ -554,7 +554,7 @@ function editorTampilan(ctx, info, x, aksi) {
     var mn = info.menu || [];
     badan = '<div class="tp-grid"><div class="tumpuk"><div class="grid-form">' +
       medan('t', 'namaApp', 'Nama aplikasi (sidebar)', { maks: 30 }) + medan('t', 'subApp', 'Subjudul aplikasi', { maks: 40 }) +
-      medan('t', 'sambutDashboard', 'Sapaan di dashboard', { maks: 40, bantu: 'Contoh: Selamat Datang → “Selamat Datang, Wali Kelas”' }) + medan('t', 'login.judul', 'Judul halaman masuk', { maks: 90 }) +
+      medan('t', 'sambutDashboard', 'Sapaan di dashboard', { maks: 40, bantu: 'Baris kecil di atas judul dashboard. Contoh: Selamat Datang → “Selamat Datang, Rina Kartika”' }) + medan('t', 'login.judul', 'Judul halaman masuk', { maks: 90 }) +
       medan('t', 'login.sambut', 'Kalimat sambutan halaman masuk', { maks: 90, penuh: true }) + medan('t', 'login.kaki', 'Teks pada ilustrasi halaman masuk', { maks: 90, penuh: true }) + '</div>' +
       '<div class="kartu-dalam"><div class="lbl" style="margin:0">Catatan kaki hak cipta</div><textarea class="input" rows="3" maxlength="300" data-t="hakCipta" placeholder="© {tahun} …">' + esc(t.hakCipta || '') + '</textarea>' +
       '<span class="bantu">Tampil di bagian bawah semua halaman, termasuk halaman masuk dan portal orang tua. Satu baris per kalimat (maks. 4); <code>{tahun}</code> = tahun berjalan.</span>' +
