@@ -72,19 +72,51 @@ function alasanDarurat() { return Promise.resolve(''); }   // Superadmin mengisi
 
 /* ============================================================ MASUK */
 function logoGoogle() { return '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>'; }
+/* Animasi halaman masuk (SVG + CSS, tanpa berkas video): nilai terisi → grafik naik → raport dicap TERBIT →
+ * pesawat kertas terbang → notifikasi WhatsApp masuk di HP orang tua. Satu putaran 12 detik, berulang.
+ * Hanya transform/opacity yang dianimasikan (ringan). "Kurangi gerakan" di HP/laptop → tampil diam dalam keadaan akhir. */
 function ilustrasiLogin() {
-  return '<svg viewBox="0 0 520 300" width="100%" role="img" aria-label="Ilustrasi grafik perkembangan belajar">' +
-    '<rect x="20" y="20" width="480" height="260" rx="18" fill="#0E3166"/>' +
-    '<rect x="300" y="46" width="176" height="134" rx="10" fill="#fff"/><rect x="300" y="46" width="176" height="18" rx="9" fill="#F2B600"/>' +
-    '<polyline points="318,160 350,146 382,138 414,118 452,84" fill="none" stroke="#1F5FAD" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<polygon points="318,166 318,160 350,146 382,138 414,118 452,84 452,166" fill="#2F7BD6" opacity=".18"/>' +
-    '<g fill="#fff">' + [[318, 160], [350, 146], [382, 138], [414, 118], [452, 84]].map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="5" stroke="#1F5FAD" stroke-width="3"/>'; }).join('') + '</g>' +
-    '<rect x="56" y="198" width="408" height="10" rx="5" fill="#E9C58F"/><rect x="150" y="150" width="130" height="48" rx="6" fill="#DCE6F5"/><rect x="160" y="158" width="110" height="32" rx="3" fill="#1F5FAD" opacity=".35"/>' +
-    '<circle cx="110" cy="118" r="26" fill="#F7D9C4"/><path d="M80 112c0-22 60-22 60 0v-6c0-26-60-26-60 0z" fill="#22324D"/><rect x="84" y="144" width="52" height="54" rx="16" fill="#E3EEFF"/>' +
-    '<circle cx="330" cy="236" r="0"/><g transform="translate(60 52)"><rect width="46" height="34" rx="6" fill="#4D82D6"/><path d="M8 9h12M8 17h12M26 9h12M26 17h12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>' +
-    '<g transform="translate(204 60)" fill="#F2B600"><path d="M18 0l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z"/></g>' +
-    '<g transform="translate(236 96)"><path d="M0 12 24 0l24 12-24 12z" fill="#fff"/><path d="M10 17v10c8 6 20 6 28 0V17L24 24z" fill="#C9D9F2"/></g>' +
-    '<text x="56" y="252" fill="#fff" opacity=".75" font-size="15" font-family="inherit">' + esc(Tema.teks('login.kaki')) + '</text></svg>';
+  var BINTANG = 'M0 -14L3.53 -4.85L13.31 -4.33L5.71 1.85L8.23 11.33L0 6L-8.23 11.33L-5.71 1.85L-13.31 -4.33L-3.53 -4.85Z';
+  var titikLangit = [[46, 30, 1.6, 0], [118, 18, 1.2, -1.2], [184, 40, 1.4, -2.3], [250, 20, 1.1, -0.7], [326, 34, 1.5, -1.8], [388, 18, 1.2, -2.7], [500, 92, 1.3, -0.4], [16, 182, 1.2, -2.1], [500, 260, 1.4, -0.9]];
+  var bar = [84, 70, 92, 62], garis = [[238, 240], [266, 228], [294, 222], [322, 204], [350, 184]];
+  return '<svg class="anim-masuk" viewBox="0 0 520 320" width="100%" role="img" aria-label="Animasi: nilai diisi, raport diterbitkan, lalu dikirim ke WhatsApp orang tua">' +
+    '<defs><linearGradient id="bm-langit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E3166"/><stop offset="1" stop-color="#0A2650"/></linearGradient>' +
+    '<radialGradient id="bm-fajar" cx="452" cy="38" r="170" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F2B600" stop-opacity=".12"/><stop offset="1" stop-color="#F2B600" stop-opacity="0"/></radialGradient><radialGradient id="bm-sinar"><stop offset=".35" stop-color="#FFD54A" stop-opacity=".7"/><stop offset="1" stop-color="#FFD54A" stop-opacity="0"/></radialGradient></defs>' +
+    '<rect width="520" height="320" rx="18" fill="url(#bm-langit)"/><rect width="520" height="320" rx="18" fill="url(#bm-fajar)"/>' +
+    titikLangit.map(function (t) { return '<circle class="bm-kedip" cx="' + t[0] + '" cy="' + t[1] + '" r="' + t[2] + '" fill="#fff" style="animation-delay:' + t[3] + 's"/>'; }).join('') +
+    // Bintang Timur (pojok kanan atas)
+    '<g transform="translate(452 38)"><circle class="bm-pendar" r="32" fill="url(#bm-sinar)"/><path class="bm-ayun" d="' + BINTANG + '" fill="#F2B600"/></g>' +
+    // Raport
+    '<g class="bm-apung"><rect x="36" y="62" width="168" height="210" rx="10" fill="#fff"/>' +
+    '<path d="M46 62h148a10 10 0 0 1 10 10v26H36V72a10 10 0 0 1 10-10z" fill="#0B2D5E"/><path transform="translate(54 80) scale(.55)" d="' + BINTANG + '" fill="#F2B600"/>' +
+    '<rect x="68" y="74" width="80" height="5" rx="2.5" fill="#fff"/><rect x="68" y="84" width="52" height="4" rx="2" fill="#fff" opacity=".55"/>' +
+    '<rect x="50" y="110" width="90" height="5" rx="2.5" fill="#DCE3EE"/><rect x="50" y="119" width="60" height="5" rx="2.5" fill="#DCE3EE"/>' +
+    bar.map(function (w, i) { var y = 136 + i * 20; return '<rect x="50" y="' + y + '" width="34" height="6" rx="3" fill="#C9D3E2"/><rect x="92" y="' + (y - 1) + '" width="96" height="8" rx="4" fill="#EAF0F8"/><rect class="bm-bar" x="92" y="' + (y - 1) + '" width="' + w + '" height="8" rx="4" fill="' + (i % 2 ? '#2F7BD6' : '#1F5FAD') + '" style="animation-delay:' + (i * 0.25) + 's"/>'; }).join('') +
+    '<path class="bm-ttd" pathLength="1" d="M56 240c6-10 12-10 14-2s6 8 10-2 8-8 12 0 6 4 10-2" fill="none" stroke="#0B2D5E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="54" y="250" width="50" height="3" rx="1.5" fill="#C9D3E2"/>' +
+    '<g class="bm-stempel"><rect x="112" y="222" width="84" height="28" rx="6" fill="#1E9E5A" fill-opacity=".08" stroke="#1E9E5A" stroke-width="2.5"/><path d="M121 236l4 4 7-8" fill="none" stroke="#1E9E5A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><text x="138" y="240.5" font-size="12" font-weight="800" letter-spacing="1.5" fill="#1E9E5A" font-family="inherit">TERBIT</text></g></g>' +
+    // Grafik perkembangan
+    '<rect x="222" y="150" width="144" height="110" rx="14" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-opacity=".16"/>' +
+    '<rect x="236" y="164" width="60" height="5" rx="2.5" fill="#fff" opacity=".7"/><rect x="236" y="173" width="36" height="4" rx="2" fill="#fff" opacity=".35"/>' +
+    '<path d="M236 196h116M236 216h116M236 236h116" stroke="#fff" stroke-opacity=".08"/>' +
+    '<polygon class="bm-area" points="238,246 ' + garis.map(function (p) { return p.join(','); }).join(' ') + ' 350,246" fill="#F2B600" fill-opacity=".18"/>' +
+    '<polyline class="bm-garis" pathLength="1" points="' + garis.map(function (p) { return p.join(','); }).join(' ') + '" fill="none" stroke="#F2B600" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+    garis.map(function (p, i) { return '<circle class="bm-titik" cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="#fff" stroke="#F2B600" stroke-width="2.5" style="animation-delay:' + (i * 0.3).toFixed(1) + 's"/>'; }).join('') +
+    // Jejak & pesawat kertas
+    '<path class="bm-jejak" d="M214 128Q312 8 414 118" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>' +
+    // HP orang tua
+    '<g class="bm-apung bm-apung-2"><g class="bm-goyang"><rect x="382" y="74" width="106" height="204" rx="18" fill="#081C3D" stroke="#2A4677" stroke-width="2"/>' +
+    '<rect x="389" y="86" width="92" height="180" rx="11" fill="#F4F7FB"/><rect x="420" y="79" width="30" height="4" rx="2" fill="#2A4677"/>' +
+    '<path d="M400 86h70a11 11 0 0 1 11 11v15h-92v-15a11 11 0 0 1 11-11z" fill="#0B2D5E"/><path transform="translate(400 99) scale(.4)" d="' + BINTANG + '" fill="#F2B600"/>' +
+    '<rect x="408" y="95" width="40" height="4" rx="2" fill="#fff"/><rect x="408" y="102" width="28" height="3" rx="1.5" fill="#fff" opacity=".5"/>' +
+    '<g class="bm-notif"><rect x="393" y="116" width="84" height="30" rx="8" fill="#fff" stroke="#DCE3EE"/><circle cx="405" cy="131" r="7" fill="#25D366"/><path d="M401.5 131l2.5 2.5 4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<rect x="416" y="125" width="50" height="4" rx="2" fill="#0B2D5E"/><rect x="416" y="133" width="36" height="4" rx="2" fill="#9AA7BA"/></g>' +
+    '<circle class="bm-ping" cx="405" cy="131" r="12" fill="none" stroke="#25D366" stroke-width="2"/>' +
+    '<g class="bm-muncul"><rect x="393" y="152" width="84" height="46" rx="8" fill="#fff" stroke="#E3E8F0"/><rect x="400" y="160" width="40" height="3" rx="1.5" fill="#9AA7BA"/>' +
+    '<text x="400" y="186" font-size="20" font-weight="800" fill="#0B2D5E" font-family="inherit">80,3</text><rect x="446" y="173" width="24" height="13" rx="6.5" fill="#E6F6EC"/><path d="M453 183l5-6 5 6z" fill="#1E9E5A"/></g>' +
+    '<g class="bm-muncul" style="animation-delay:.3s">' + [60, 52, 66].map(function (w, i) { var y = 208 + i * 11; return '<rect x="397" y="' + y + '" width="76" height="5" rx="2.5" fill="#E3E8F0"/><rect x="397" y="' + y + '" width="' + w + '" height="5" rx="2.5" fill="#1F5FAD"/>'; }).join('') + '</g>' +
+    '<g class="bm-muncul" style="animation-delay:.6s"><rect x="395" y="244" width="80" height="14" rx="7" fill="#0B2D5E"/><rect x="418" y="249.5" width="34" height="3" rx="1.5" fill="#fff"/></g></g></g>' +
+    '<g class="bm-pesawat"><path d="M-11 -8L13 0L-11 8L-6 0Z" fill="#F2B600"/><path d="M-6 0H13" stroke="#FFE08A" stroke-width="1.4"/></g>' +
+    '<text x="260" y="306" text-anchor="middle" fill="#fff" opacity=".75" font-size="14" font-family="inherit">' + esc(Tema.teks('login.kaki')) + '</text></svg>';
 }
 /* Logo & gambar halaman masuk pilihan Superadmin: tampil dari salinan lokal dulu, lalu diperbarui dari server. */
 function asetMasuk(conf, ctx) {

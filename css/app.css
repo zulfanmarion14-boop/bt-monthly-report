@@ -362,6 +362,54 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .login-kiri.berfoto { background: linear-gradient(180deg, rgba(6, 16, 36, .45) 0%, rgba(6, 16, 36, .35) 40%, rgba(6, 16, 36, .88) 100%), var(--foto-masuk) center / cover no-repeat; }
 .login-kiri.berfoto .ilustrasi { visibility: hidden; } .login-kiri.berfoto h1, .login-kiri.berfoto p { text-shadow: 0 2px 12px rgba(0, 0, 0, .45); }
 .mock-login-kiri.berfoto { background: linear-gradient(180deg, rgba(6, 16, 36, .3), rgba(6, 16, 36, .85)), var(--foto-masuk) center / cover no-repeat; }
+.login-kiri.berfoto .ilustrasi * { animation: none; }
+
+/* Animasi halaman masuk — putaran 12 dtk. Aturan biasa = keadaan akhir (tampil saat "kurangi gerakan" aktif). */
+.anim-masuk { display: block; height: auto; }
+.anim-masuk .bm-bar, .anim-masuk .bm-titik, .anim-masuk .bm-stempel, .anim-masuk .bm-goyang, .anim-masuk .bm-ping, .anim-masuk .bm-pendar, .anim-masuk .bm-ayun { transform-box: fill-box; transform-origin: center; }
+.anim-masuk .bm-bar { transform-origin: 0 50%; animation: bm-bar 12s ease-out infinite both; }
+.anim-masuk .bm-ttd, .anim-masuk .bm-garis { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.anim-masuk .bm-ttd { animation: bm-ttd 12s ease-in-out infinite both; }
+.anim-masuk .bm-garis { animation: bm-garis 12s ease-in-out infinite both; }
+.anim-masuk .bm-area { animation: bm-area 12s ease infinite both; }
+.anim-masuk .bm-titik { animation: bm-titik 12s cubic-bezier(.3, 1.6, .5, 1) infinite both; }
+.anim-masuk .bm-stempel { transform: rotate(-8deg); animation: bm-stempel 12s ease-out infinite both; }
+.anim-masuk .bm-jejak { opacity: .35; animation: bm-jejak 12s ease infinite both; }
+.anim-masuk .bm-pesawat { opacity: 0; transform: translate(414px, 118px) rotate(47deg) scale(.3); animation: bm-pesawat 12s linear infinite both; }
+.anim-masuk .bm-notif { animation: bm-notif 12s cubic-bezier(.2, .9, .3, 1.2) infinite both; }
+.anim-masuk .bm-ping { opacity: 0; animation: bm-ping 12s ease-out infinite both; }
+.anim-masuk .bm-goyang { animation: bm-goyang 12s ease-in-out infinite both; }
+.anim-masuk .bm-muncul { animation: bm-muncul 12s ease-out infinite both; }
+.anim-masuk .bm-kedip { animation: bm-kedip 3.2s ease-in-out infinite both; }
+.anim-masuk .bm-pendar { animation: bm-pendar 4s ease-in-out infinite alternate both; }
+.anim-masuk .bm-ayun { animation: bm-ayun 6s ease-in-out infinite alternate both; }
+.anim-masuk .bm-apung { animation: bm-apung 6s ease-in-out infinite alternate both; }
+.anim-masuk .bm-apung-2 { animation-delay: -3s; }
+@keyframes bm-bar { 0%, 4% { transform: scaleX(0); } 13%, 92% { transform: scaleX(1); } 97%, 100% { transform: scaleX(0); } }
+@keyframes bm-ttd { 0%, 18% { stroke-dashoffset: 1; opacity: 0; } 18.5% { stroke-dashoffset: 1; opacity: 1; } 25%, 92% { stroke-dashoffset: 0; opacity: 1; } 97% { stroke-dashoffset: 0; opacity: 0; } 100% { stroke-dashoffset: 1; opacity: 0; } }
+@keyframes bm-garis { 0%, 25% { stroke-dashoffset: 1; opacity: 0; } 25.5% { stroke-dashoffset: 1; opacity: 1; } 38%, 92% { stroke-dashoffset: 0; opacity: 1; } 97% { stroke-dashoffset: 0; opacity: 0; } 100% { stroke-dashoffset: 1; opacity: 0; } }
+@keyframes bm-area { 0%, 36% { opacity: 0; } 42%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+@keyframes bm-titik { 0%, 26% { transform: scale(0); } 29%, 92% { transform: scale(1); } 97%, 100% { transform: scale(0); } }
+@keyframes bm-stempel { 0%, 43% { opacity: 0; transform: rotate(-8deg) scale(1.9); } 46% { opacity: 1; transform: rotate(-8deg) scale(.92); } 48%, 92% { opacity: 1; transform: rotate(-8deg) scale(1); } 97%, 100% { opacity: 0; transform: rotate(-8deg) scale(1); } }
+@keyframes bm-jejak { 0%, 47% { opacity: 0; } 51%, 65% { opacity: .55; } 70%, 100% { opacity: 0; } }
+@keyframes bm-pesawat {
+  0%, 49% { opacity: 0; transform: translate(214px, 128px) rotate(-51deg) scale(1); }
+  50% { opacity: 1; transform: translate(214px, 128px) rotate(-51deg) scale(1); }
+  53.2% { transform: translate(253.4px, 89.2px) rotate(-37deg) scale(1); }
+  56.4% { transform: translate(293px, 68.8px) rotate(-16deg) scale(1); }
+  59.6% { transform: translate(333px, 66.8px) rotate(10deg) scale(1); }
+  62.8% { transform: translate(373.4px, 83.2px) rotate(32deg) scale(1); }
+  66% { opacity: 1; transform: translate(414px, 118px) rotate(47deg) scale(1); }
+  68%, 100% { opacity: 0; transform: translate(414px, 118px) rotate(47deg) scale(.3); }
+}
+@keyframes bm-notif { 0%, 66% { opacity: 0; transform: translateY(-12px); } 69%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+@keyframes bm-ping { 0%, 66% { opacity: 0; transform: scale(.5); } 67% { opacity: .8; transform: scale(.6); } 75%, 100% { opacity: 0; transform: scale(2.2); } }
+@keyframes bm-goyang { 0%, 66% { transform: rotate(0); } 67.5% { transform: rotate(-5deg); } 69% { transform: rotate(4deg); } 70.5% { transform: rotate(-2deg); } 72%, 100% { transform: rotate(0); } }
+@keyframes bm-muncul { 0%, 70% { opacity: 0; transform: translateY(8px); } 74%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+@keyframes bm-kedip { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+@keyframes bm-pendar { from { opacity: .55; transform: scale(.85); } to { opacity: 1; transform: scale(1.15); } }
+@keyframes bm-ayun { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+@keyframes bm-apung { from { transform: translateY(0); } to { transform: translateY(-5px); } }
 
 /* Catatan kaki hak cipta */
 .hak-cipta { background: #111827; color: #9CA3AF; text-align: center; padding: 22px 16px 24px; font-size: 14px; line-height: 1.5; display: grid; gap: 8px; }
